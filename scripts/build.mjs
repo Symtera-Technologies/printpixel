@@ -19,11 +19,17 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 
 /** Why prerendering cannot work, or null when the database answers. Never prints the password. */
 async function databaseProblem() {
-  const { DATABASE_HOST, DATABASE_PORT, DATABASE_USER, DATABASE_PASSWORD, DATABASE_NAME } = process.env;
-  const unset = ["DATABASE_HOST", "DATABASE_USER", "DATABASE_NAME"].filter((name) => !process.env[name]);
-  if (unset.length) return `${unset.join(", ")} not set in the build environment`;
+  // The same names lib/prisma.ts reads: DB_* from a host that links the database, else DATABASE_*.
+  const env = process.env;
+  const DATABASE_HOST = env.DB_HOST ?? env.DATABASE_HOST;
+  const DATABASE_USER = env.DB_USER ?? env.DATABASE_USER;
+  const DATABASE_PASSWORD = env.DB_PASSWORD ?? env.DATABASE_PASSWORD;
+  const DATABASE_NAME = env.DB_NAME ?? env.DATABASE_NAME;
+  if (!DATABASE_HOST || !DATABASE_USER || !DATABASE_NAME) {
+    return "database host, user or name not set in the build environment (DB_* or DATABASE_*)";
+  }
 
-  const port = Number(DATABASE_PORT ?? 3306);
+  const port = Number(env.DB_PORT ?? env.DATABASE_PORT ?? 3306);
   let connection;
   try {
     // The same connection lib/prisma.ts makes.
@@ -56,8 +62,8 @@ if (problem) {
       "",
       `[build] The database did not answer: ${problem}`,
       "[build] Building without prerendering. Pages will be rendered on request, so the",
-      "[build] running app needs DATABASE_HOST, DATABASE_PORT, DATABASE_USER, DATABASE_PASSWORD,",
-      "[build] DATABASE_NAME, SESSION_SECRET and SITE_URL, and a database that holds the data.",
+      "[build] running app needs the database settings (DB_* or DATABASE_*), SESSION_SECRET and",
+      "[build] SITE_URL, and a database that holds the data.",
       "",
     ].join("\n"),
   );

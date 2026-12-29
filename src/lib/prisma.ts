@@ -4,12 +4,14 @@ import { PrismaClient } from "@/generated/prisma/client";
 
 // Prisma 7 requires a driver adapter. The adapter takes discrete connection
 // fields; the Prisma CLI reads DATABASE_URL from prisma.config.ts instead.
+// A host that links the database itself (cPanel) passes DB_*; those win.
+const env = process.env;
 const adapter = new PrismaMariaDb({
-  host: process.env.DATABASE_HOST,
-  port: Number(process.env.DATABASE_PORT ?? 3306),
-  user: process.env.DATABASE_USER,
-  password: process.env.DATABASE_PASSWORD,
-  database: process.env.DATABASE_NAME,
+  host: env.DB_HOST ?? env.DATABASE_HOST,
+  port: Number(env.DB_PORT ?? env.DATABASE_PORT ?? 3306),
+  user: env.DB_USER ?? env.DATABASE_USER,
+  password: env.DB_PASSWORD ?? env.DATABASE_PASSWORD,
+  database: env.DB_NAME ?? env.DATABASE_NAME,
   connectionLimit: 5,
   // MySQL 8 defaults to the caching_sha2_password plugin, which needs the
   // server's RSA public key to send credentials over a non-TLS connection.
