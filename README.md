@@ -136,6 +136,11 @@ release leaves the running version serving. `APP_DIR`, `BRANCH`, `PORT`,
 `PM2_NAME` and `SERVICE_NAME` override its defaults; check them against your
 server before the first run.
 
+`npm run build` asks the database before it prerenders. A host that builds in
+its own container often cannot reach it from there; the build then says why
+and goes on without prerendering, and the running app renders each page on
+request. Nothing is lost but the head start, and the log names the cause.
+
 cPanel shared hosting cannot build or install anything, so it takes another
 route: `npm run package:cpanel` builds the shop here and packs it, with its
 uploads and its data, to upload. The steps are in `docs/deploy-cpanel.md`.
