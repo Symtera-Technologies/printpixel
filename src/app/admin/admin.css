@@ -1,0 +1,1350 @@
+/*
+ * Print Pixel: the back office.
+ *
+ * The same press as the storefront (brand.css) from the operator's side: the
+ * black bed, paper type, the three process inks, square sheets, one typeface.
+ *
+ * How it is hung. The admin's screens are written in Tailwind's zinc and
+ * status scales, each with a `dark:` twin. Inside `.adm` the dark twins are
+ * always on (the custom variant in globals.css) and the scales themselves are
+ * restated below, so every screen changes colour from this one file. What a
+ * token cannot say -- type, shape, the shell -- is in plain rules, and those
+ * are outside every cascade layer on purpose: that is what lets them win
+ * over a utility on the same element.
+ *
+ * The one idea. The four parts of the menu are the four plates: Orders is
+ * cyan, Catalogue magenta, Storefront yellow and Settings K, drawn hollow as
+ * it is in the logo. The screens that read across all of them carry all three
+ * inks. The menu says which plate a screen is on (`data-ink` on the current
+ * link) and `:has()` hands that to the page, which uses it for the patch
+ * beside the title, the selected tab and the plate under a pressed button.
+ *
+ * Scope      .adm                wrapper: the shell, and the sign-in page
+ * Shell      .adm-top .adm-brand .adm-search .adm-id .adm-out
+ *            .adm-body .adm-nav .adm-group .adm-link .adm-main
+ * Sign-in    .adm-login .adm-login-brand .adm-login-panel .adm-field
+ * Primitives the `ui-*` markers of components/ui/form.tsx
+ */
+
+/* Registered so that it can be animated: the distance between the plates of
+   the sign-in headline. */
+@property --adm-sep {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* The page behind the admin, and its native controls and scrollbars. */
+html:has(.adm) {
+  background: #000;
+  color-scheme: dark;
+}
+
+.adm {
+  --k: #000;
+  --k2: #101114;
+  --k3: #191a1f;
+  --paper: #f4f4f0;
+  --dim: #aeb0b6;
+  --faint: #8f9198;
+  --line: rgb(255 255 255 / 0.16);
+  --c: #00aeef;
+  --m: #ec008c;
+  --y: #ffed00;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --top-h: 3.75rem;
+
+  /* All three inks until the menu names one plate. */
+  --plate: var(--y);
+  --plate-fill: linear-gradient(
+    90deg,
+    var(--c) 33.34%,
+    var(--m) 33.34% 66.67%,
+    var(--y) 66.67%
+  );
+  --plate-edge: transparent;
+  --plate-lift: 2px 2px 0 var(--c), 4px 4px 0 var(--m), 6px 6px 0 var(--y);
+
+  /* The theme tokens (globals.css), pinned: they follow the device there. */
+  --background: var(--k);
+  --foreground: var(--paper);
+  --surface: var(--k2);
+  --surface-raised: var(--k3);
+  --border-subtle: #2c2d33;
+  --ink: var(--paper);
+  --ink-soft: var(--dim);
+  --ink-faint: var(--faint);
+  --accent: var(--c);
+  --accent-soft: #06212c;
+  --on-accent: #000;
+  --button: var(--paper);
+  --button-ink: #000;
+  --ui-radius: 0px;
+  --display-family: "Bricolage Grotesque", system-ui, sans-serif;
+
+  /* Tailwind's zinc, as the press has it. 900 is a panel, 800 a hairline. */
+  --color-zinc-50: var(--paper);
+  --color-zinc-100: var(--paper);
+  --color-zinc-200: #deded9;
+  --color-zinc-300: #cfd0cd;
+  --color-zinc-400: var(--dim);
+  --color-zinc-500: var(--faint);
+  --color-zinc-600: #7b7d85;
+  --color-zinc-700: #46474e;
+  --color-zinc-800: #2c2d33;
+  --color-zinc-900: var(--k2);
+  --color-zinc-950: var(--k);
+
+  /* There is no red or green on this press: trouble is magenta, done is
+     cyan, waiting is yellow. */
+  --color-red-50: #ffe6f4;
+  --color-red-100: #ffd0ea;
+  --color-red-200: #ffb1dc;
+  --color-red-300: #ff8fce;
+  --color-red-400: #ff6dc0;
+  --color-red-600: var(--m);
+  --color-red-700: #c30074;
+  --color-red-800: #8a0052;
+  --color-red-900: #5c0037;
+  --color-red-950: #2b0a1c;
+  --color-green-50: #e3f7fe;
+  --color-green-100: #c5eefd;
+  --color-green-200: #9be2fb;
+  --color-green-300: #6fd5f9;
+  --color-green-800: #00658a;
+  --color-green-900: #00465f;
+  --color-green-950: #06212c;
+  --color-amber-50: #fffde0;
+  --color-amber-100: #fffab8;
+  --color-amber-200: #fff68a;
+  --color-amber-300: #fff15c;
+  --color-amber-600: #d4c500;
+  --color-amber-700: #a39800;
+  --color-amber-800: #6f6700;
+  --color-amber-900: #4a4500;
+  --color-amber-950: #262300;
+  /* The rich text field is written in slate with no dark twin. */
+  --color-slate-50: var(--k3);
+  --color-slate-300: var(--color-zinc-700);
+  --color-slate-500: var(--dim);
+  --color-slate-700: var(--paper);
+
+  /* `font-sans` resolves to this variable, as it does in the storefront. */
+  --font-geist-sans: "Bricolage Grotesque", system-ui, sans-serif;
+  font-family: var(--font-geist-sans);
+  background: var(--k);
+  color: var(--paper);
+  accent-color: var(--c);
+}
+
+.adm:has(.adm-link[aria-current="page"][data-ink="c"]) {
+  --plate: var(--c);
+  --plate-fill: var(--c);
+  --plate-lift: 4px 4px 0 var(--c);
+}
+.adm:has(.adm-link[aria-current="page"][data-ink="m"]) {
+  --plate: var(--m);
+  --plate-fill: var(--m);
+  --plate-lift: 4px 4px 0 var(--m);
+}
+.adm:has(.adm-link[aria-current="page"][data-ink="y"]) {
+  --plate: var(--y);
+  --plate-fill: var(--y);
+  --plate-lift: 4px 4px 0 var(--y);
+}
+.adm:has(.adm-link[aria-current="page"][data-ink="k"]) {
+  --plate: var(--paper);
+  --plate-fill: transparent;
+  --plate-edge: var(--paper);
+  --plate-lift: 4px 4px 0 #7b7d85;
+}
+
+.adm ::selection {
+  background: var(--y);
+  color: #000;
+}
+
+/* One ring everywhere, and the fields' own `outline-none` does not get a say. */
+.adm :focus-visible {
+  outline: 3px solid var(--y);
+  outline-offset: 2px;
+}
+
+/* Square, as paper is. The radius token covers the scale; these two are
+   fixed numbers in Tailwind. The theme preview at /admin/appearance sets its
+   own radius and keeps its own corners. */
+.adm :is(.rounded, .rounded-full):not([style*="--ui-radius"] *) {
+  border-radius: 0;
+}
+
+/* Sentence case: the labels are small already, and shouting them adds nothing. */
+.adm .uppercase {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* ------------------------------------------------------------------ type */
+
+.adm :is(h1, h2, .font-display) {
+  font-family: var(--display-family);
+  font-weight: 800;
+  font-stretch: 75%;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  color: var(--paper);
+}
+
+.adm-main h1 {
+  font-size: clamp(2rem, 1.5rem + 1.5vw, 2.75rem);
+  line-height: 0.94;
+}
+
+/* The plate this screen is on, as a patch off a colour bar. */
+.adm-main h1::before {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.3em;
+  background: var(--plate-fill);
+  box-shadow: inset 0 0 0 0.09em var(--plate-edge);
+}
+
+.adm-main h1 + p {
+  max-width: 68ch;
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+.adm h2 {
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+.adm h3 {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-stretch: 87%;
+  color: var(--paper);
+}
+
+/* ----------------------------------------------------------------- shell */
+
+.adm-top {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  min-height: var(--top-h);
+  padding: 0.75rem 1rem 0.75rem 1.25rem;
+  background: var(--k);
+  /* A shadow, not a border: the border image below would colour it in. */
+  box-shadow: 0 1px 0 var(--line);
+  /* The colour bar every sheet off the press carries, as on the storefront. */
+  border-top: 4px solid;
+  border-image: linear-gradient(
+      90deg,
+      var(--c) 0 25%,
+      var(--m) 0 50%,
+      var(--y) 0 75%,
+      var(--paper) 0
+    )
+    1;
+}
+
+.adm-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-right: auto;
+  font-weight: 800;
+  font-stretch: 75%;
+  font-size: 1.5rem;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.adm .logo-mark {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+}
+.adm-brand small {
+  margin-left: 0.2rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--line);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  color: var(--dim);
+}
+
+/* Under the brand on a phone, between it and the name from md up. */
+.adm-search {
+  position: relative;
+  order: 3;
+  flex: 1 0 100%;
+}
+.adm .adm-search input {
+  width: 100%;
+  height: 2.5rem;
+  padding: 0 2.5rem 0 0.85rem;
+  background: var(--k2);
+  border: 1px solid var(--line);
+  /* 16px, or iOS zooms the page when the field takes focus. */
+  font-size: 1rem;
+  color: var(--paper);
+}
+.adm-search input::placeholder {
+  color: var(--faint);
+}
+.adm .adm-search input:is(:hover, :focus) {
+  border-color: var(--paper);
+}
+/* The key that puts the cursor here. */
+.adm-search kbd {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  translate: 0 -50%;
+  border: 1px solid var(--line);
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--dim);
+  pointer-events: none;
+}
+.adm-search:focus-within kbd,
+.adm-search input:not(:placeholder-shown) + kbd {
+  visibility: hidden;
+}
+
+.adm-id {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+.adm-who {
+  display: none;
+  min-width: 0;
+  max-width: 15rem;
+  text-align: right;
+  line-height: 1.25;
+}
+.adm-who p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.adm-who p + p {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--dim);
+}
+.adm-out {
+  height: 2.25rem;
+  padding: 0 0.9rem;
+  border: 1px solid rgb(244 244 240 / 0.4);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-stretch: 87%;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.adm-out:hover {
+  background: var(--paper);
+  color: #000;
+}
+
+.adm-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* A strip of links on a phone, a rail from md up. */
+.adm-nav {
+  display: flex;
+  overflow-x: auto;
+  /* No bar on the strip: the links are the affordance. */
+  scrollbar-width: none;
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.adm-group {
+  display: none;
+}
+.adm-link {
+  position: relative;
+  flex: none;
+  padding: 0.8rem 0.75rem;
+  font-size: 0.9375rem;
+  color: var(--dim);
+  white-space: nowrap;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+.adm-link:hover {
+  color: var(--paper);
+}
+.adm-link[aria-current="page"] {
+  color: var(--paper);
+  font-weight: 700;
+}
+/* The plate the current screen is on: under the link in the strip, down its
+   left edge in the rail. */
+.adm-link[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset: auto 0.75rem 0 0.75rem;
+  height: 4px;
+  background: var(--ink-fill);
+}
+.adm-nav [data-ink="all"] {
+  --ink-fill: linear-gradient(
+    90deg,
+    var(--c) 33.34%,
+    var(--m) 33.34% 66.67%,
+    var(--y) 66.67%
+  );
+}
+.adm-nav [data-ink="c"] {
+  --ink-fill: var(--c);
+}
+.adm-nav [data-ink="m"] {
+  --ink-fill: var(--m);
+}
+.adm-nav [data-ink="y"] {
+  --ink-fill: var(--y);
+}
+.adm-nav [data-ink="k"] {
+  --ink-fill: var(--paper);
+}
+
+/* Every screen starts on the same left edge, whatever its measure: the
+   title is where the eye lands, and it should not move between screens. */
+.adm-main > .mx-auto {
+  margin-inline: 0;
+}
+
+/* The count on the selected filter, which would be grey on paper. */
+.adm-main a[aria-current="page"] span {
+  color: inherit;
+  opacity: 0.6;
+}
+
+.adm-main {
+  flex: 1;
+  /* A flex child is as wide as its widest content unless told otherwise,
+     and the tables scroll inside their own panels. */
+  min-width: 0;
+  padding: 1.75rem 1rem 4rem;
+}
+
+@media (min-width: 48rem) {
+  .adm-top {
+    position: sticky;
+    top: 0;
+    flex-wrap: nowrap;
+    padding-block: 0;
+  }
+  .adm-brand {
+    /* The rail's width, so the search box starts where the page does. */
+    width: 14.5rem;
+    margin-right: 0;
+  }
+  .adm-search {
+    order: 0;
+    flex: 1 1 auto;
+    max-width: 30rem;
+    margin-right: auto;
+  }
+  .adm-who {
+    display: block;
+  }
+
+  .adm-body {
+    flex-direction: row;
+  }
+  .adm-nav {
+    position: sticky;
+    top: var(--top-h);
+    flex: none;
+    flex-direction: column;
+    align-self: flex-start;
+    width: 14.5rem;
+    height: calc(100dvh - var(--top-h));
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-zinc-700) transparent;
+    padding: 1rem 0 2.5rem;
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+  }
+  /* Much closer to its own items than to the group above: the gap is what
+     does the grouping. */
+  .adm-group {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 1.4rem 1.25rem 0.4rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--faint);
+  }
+  .adm-group::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    flex: none;
+    background: var(--ink-fill);
+  }
+  /* K has no ink to show on a black bed, so it is an outline, as in the logo. */
+  .adm-group[data-ink="k"]::before {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--dim);
+  }
+  .adm-link {
+    padding: 0.5rem 1.25rem 0.5rem 2.3rem;
+  }
+  .adm-link:hover,
+  .adm-link[aria-current="page"] {
+    background: var(--k2);
+  }
+  .adm-link[aria-current="page"]::before {
+    inset: 0 auto 0 0;
+    width: 4px;
+    height: auto;
+  }
+  .adm-nav [data-ink="all"] {
+    --ink-fill: linear-gradient(
+      var(--c) 33.34%,
+      var(--m) 33.34% 66.67%,
+      var(--y) 66.67%
+    );
+  }
+
+  .adm-main {
+    padding: 2.5rem 2.5rem 5rem;
+  }
+}
+
+/* ------------------------------------------------------------ primitives */
+
+/* Fields are cut into the panel they sit on. */
+.adm
+  :is(
+    input:where(
+        :not(
+            [type="checkbox"],
+            [type="radio"],
+            [type="file"],
+            [type="color"],
+            [type="range"]
+          )
+      ),
+    select,
+    textarea
+  ) {
+  background-color: var(--k);
+  border-color: var(--color-zinc-700);
+  color: var(--paper);
+}
+.adm :is(input, select, textarea):is(:hover, :focus):not(:disabled) {
+  border-color: var(--paper);
+}
+.adm :is(input, textarea)::placeholder {
+  color: var(--color-zinc-600);
+}
+
+.adm :is(.ui-btn, .ui-btn-2, .ui-btn-danger) {
+  font-weight: 700;
+  font-stretch: 87%;
+  white-space: nowrap;
+  transition:
+    transform 0.15s var(--ease),
+    box-shadow 0.15s var(--ease),
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+/* Paper at rest. On hover it lifts off the plate this screen is printed in. */
+.adm .ui-btn {
+  background: var(--paper);
+  color: #000;
+}
+.adm .ui-btn:hover:not(:disabled) {
+  background: var(--paper);
+  transform: translate(-2px, -2px);
+  box-shadow: var(--plate-lift);
+}
+.adm .ui-btn:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+.adm .ui-btn-2 {
+  background: transparent;
+  border-color: rgb(244 244 240 / 0.4);
+  color: var(--paper);
+}
+.adm .ui-btn-2:hover:not(:disabled) {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: #000;
+}
+.adm .ui-btn-danger {
+  background: transparent;
+  border-color: var(--m);
+  color: var(--color-red-400);
+}
+.adm .ui-btn-danger:hover:not(:disabled) {
+  background: var(--m);
+  color: #000;
+}
+
+.adm .ui-msg {
+  background: var(--k3);
+  color: var(--paper);
+  box-shadow: inset 4px 0 0 var(--m);
+}
+.adm .ui-msg--ok {
+  box-shadow: inset 4px 0 0 var(--c);
+}
+/* Paper text behind a magenta bar: magenta type on a panel is under 4.5:1. */
+.adm .ui-error {
+  padding-left: 0.5rem;
+  border-left: 3px solid var(--m);
+  color: var(--paper);
+}
+
+/* A status is an ink patch and a word, like a line of a legend. A column of
+   thirty of them stays readable, which thirty solid blocks would not. */
+.adm .ui-badge {
+  gap: 0.4rem;
+  padding: 0.15rem 0.5rem 0.15rem 0.4rem;
+  background: transparent;
+  color: var(--paper);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.adm .ui-badge::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  background: var(--tone, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--tone-edge, transparent);
+}
+.adm .ui-badge--green {
+  --tone: var(--c);
+}
+.adm .ui-badge--amber {
+  --tone: var(--y);
+}
+.adm .ui-badge--red {
+  --tone: var(--m);
+}
+.adm .ui-badge--blue {
+  --tone-edge: var(--c);
+}
+.adm .ui-badge--neutral {
+  --tone-edge: var(--faint);
+}
+
+/* The tabs of a long screen: the selected one is underlined in its plate. */
+.adm [role="tab"] {
+  border-bottom-width: 3px;
+  font-weight: 600;
+}
+.adm [role="tab"][aria-selected="true"] {
+  border-color: var(--plate);
+  color: var(--paper);
+}
+
+/* ---------------------------------------------------------------- tables */
+
+.adm-main table {
+  font-variant-numeric: tabular-nums;
+}
+.adm-main thead {
+  background: transparent;
+}
+/* A ruled head, as on a job sheet, in place of a tinted strip. */
+.adm-main thead th {
+  border-bottom: 2px solid var(--paper);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.adm-main tbody tr {
+  transition: background-color 0.12s;
+}
+.adm-main tbody tr:hover {
+  background: var(--k3);
+}
+
+/* ---------------------------------------------------------------- charts */
+
+/* One series is cyan; money in hand is paper, on its way yellow, lost magenta. */
+.adm .viz {
+  --viz-series: var(--c);
+  --viz-good: var(--paper);
+  --viz-warning: var(--y);
+  --viz-critical: var(--m);
+  --viz-muted: #5b5d64;
+  --viz-grid: #26272c;
+}
+
+/* ------------------------------------------------------------- dashboard */
+
+/* A block of the dashboard carries the ink of the part of the menu it reads
+   from: orders cyan, catalogue magenta, shop window yellow, set-up K, and
+   all three for what reads across them. `--ink` fills a patch; `--ink-line`
+   is the same ink where only a flat colour will do. */
+.dash [data-ink] {
+  --ink: var(--ink-line);
+}
+.dash [data-ink="c"] {
+  --ink-line: var(--c);
+}
+.dash [data-ink="m"] {
+  --ink-line: var(--m);
+}
+.dash [data-ink="y"] {
+  --ink-line: var(--y);
+}
+.dash [data-ink="k"] {
+  --ink-line: var(--paper);
+  --ink: transparent;
+  --ink-edge: var(--paper);
+}
+.dash [data-ink="all"] {
+  --ink-line: var(--paper);
+  --ink: linear-gradient(
+    90deg,
+    var(--c) 33.34%,
+    var(--m) 33.34% 66.67%,
+    var(--y) 66.67%
+  );
+}
+.dash-h h2::before,
+.dash-go a::before,
+.dash-todo a::before,
+.dash-grid a > span::before {
+  content: "";
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink-edge, transparent);
+}
+
+.dash-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 1rem;
+}
+.dash-h h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-right: auto;
+  font-size: 1.625rem;
+  /* The period links jump here, and the bar above the page is stuck to the top. */
+  scroll-margin-top: calc(var(--top-h) + 1.25rem);
+}
+.dash-more,
+.dash-note {
+  font-size: 0.8125rem;
+  color: var(--dim);
+}
+.dash-more {
+  text-decoration: underline;
+  text-decoration-color: rgb(244 244 240 / 0.3);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.dash-more:hover {
+  color: var(--paper);
+  text-decoration-color: currentColor;
+}
+/* What a block says when it has nothing to show, in the space it would fill. */
+.dash-none {
+  padding: 1rem 1.125rem;
+  border: 1px dashed var(--line);
+  font-size: 0.875rem;
+  color: var(--dim);
+}
+.dash-panel {
+  min-width: 0;
+  padding: 1.125rem 1.25rem 1.25rem;
+  background: var(--k2);
+  border: 1px solid var(--line);
+}
+.dash-panel > h3 {
+  margin-bottom: 0.9rem;
+}
+
+/* Where the common jobs start. A shortcut lifts off its own plate. */
+.dash-go {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+.dash-go a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: baseline;
+  column-gap: 0.55rem;
+  padding: 0.7rem 0.875rem 0.75rem;
+  background: var(--k2);
+  border: 1px solid var(--line);
+  transition:
+    transform 0.15s var(--ease),
+    box-shadow 0.15s var(--ease),
+    border-color 0.15s;
+}
+.dash-go b {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-stretch: 87%;
+  color: var(--paper);
+}
+.dash-go small {
+  grid-column: 2;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--dim);
+}
+.dash-go a:hover,
+.dash-job:hover {
+  transform: translate(-2px, -2px);
+  border-color: var(--ink-line);
+  box-shadow: 4px 4px 0 var(--ink-line);
+}
+.dash-go a:active,
+.dash-job:active {
+  transform: none;
+  box-shadow: none;
+}
+
+/* The order queue, stage by stage. One sheet ruled into cells: the rules are
+   the gaps, so a cell needs no border of its own. A stage with orders in it
+   is inked along its top edge. */
+.dash-line,
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  padding: 1px;
+  background: var(--line);
+}
+.dash-line li:last-child {
+  grid-column: 1 / -1;
+}
+.dash-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 1rem 1.125rem 1.125rem;
+  background: var(--k2);
+  box-shadow: inset 0 4px 0 var(--ink-line);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--dim);
+  transition: background-color 0.15s;
+}
+.dash-step:hover {
+  background: var(--k3);
+}
+.dash-step b {
+  margin-top: 0.625rem;
+  font-size: 3.5rem;
+  line-height: 0.85;
+}
+.dash-step-sum {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--paper);
+}
+.dash-step small {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+/* Held too long: a magenta patch, and the words in paper. Magenta type on a
+   panel is under 4.5:1. */
+.dash-step small[data-late] {
+  color: var(--paper);
+}
+.dash-step small[data-late]::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--m);
+}
+.dash-step[data-empty] {
+  box-shadow: none;
+}
+.dash-step[data-empty] :is(b, .dash-step-sum) {
+  color: var(--faint);
+}
+
+/* The next jobs, as a contact sheet: the product with the artwork on it,
+   the ticket underneath. The ground is mid grey so that a white shirt and a
+   black one both stand off it. */
+.dash-jobs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.dash-job {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  --ink-line: var(--c);
+  background: var(--k2);
+  border: 1px solid var(--line);
+  transition:
+    transform 0.15s var(--ease),
+    box-shadow 0.15s var(--ease),
+    border-color 0.15s;
+}
+.dash-job-art {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  background: var(--color-zinc-700);
+  border-bottom: 1px dashed var(--line);
+}
+.dash-job-age {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0.2rem 0.45rem;
+  background: #000;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--paper);
+}
+.dash-job-age[data-late] {
+  background: var(--m);
+  color: #000;
+}
+.dash-job-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.7rem 0.75rem 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--dim);
+}
+.dash-job-body > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-job-body > .dash-job-no {
+  font-size: 1.0625rem;
+  line-height: 1.15;
+}
+.dash-job-body > .dash-job-what {
+  font-weight: 600;
+  color: var(--paper);
+}
+.dash-job-body > .dash-job-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: auto;
+  padding-top: 0.6rem;
+  overflow: visible;
+  white-space: normal;
+}
+.dash-job-foot b {
+  font-variant-numeric: tabular-nums;
+  color: var(--paper);
+}
+
+/* What is wrong, a row each, filling the line however many there are. */
+.dash-todo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.dash-todo li {
+  flex: 1 1 19rem;
+}
+.dash-todo a {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  height: 100%;
+  padding: 0.8rem 1rem;
+  background: var(--k2);
+  border: 1px solid var(--line);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--paper);
+  transition: background-color 0.15s;
+}
+.dash-todo a:hover {
+  background: var(--k3);
+}
+.dash-todo b {
+  font-weight: 800;
+}
+
+/* Figures, on the same ruled sheet as the order queue. */
+.dash-grid > * {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  container-type: inline-size;
+  padding: 0.9rem 1rem 1rem;
+  background: var(--k2);
+}
+.dash-grid > a {
+  transition: background-color 0.15s;
+}
+.dash-grid > a:hover {
+  background: var(--k3);
+}
+.dash-grid :is(a > span, dt) {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--dim);
+}
+.dash-grid b {
+  display: block;
+  margin-top: 0.55rem;
+  font-size: 1.5rem;
+  /* Sized to its cell, so a sum of money stays on one line on a phone. */
+  font-size: clamp(1.125rem, 15cqi, 2rem);
+  line-height: 1;
+}
+.dash-grid small {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--dim);
+}
+/* Up is cyan and down is magenta, as done and trouble are everywhere else;
+   the word beside the patch says which, so the colour is never alone. */
+.dash-grid small[data-dir]::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--c);
+}
+.dash-grid small[data-dir="down"]::before {
+  background: var(--m);
+}
+
+/* The span the sales are read over: the chosen one is paper, like a pressed
+   button. */
+.dash-range {
+  display: flex;
+  gap: 1px;
+  padding: 1px;
+  background: var(--line);
+}
+.dash-range a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  background: var(--k);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--dim);
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+.dash-range a:hover {
+  color: var(--paper);
+}
+.dash-range a[aria-current] {
+  background: var(--paper);
+  color: #000;
+}
+
+.dash-pair {
+  display: grid;
+  gap: 2.5rem 1.5rem;
+}
+/* One of the two is often absent: the other then has the whole line. */
+.dash-pair > section:only-child {
+  grid-column: 1 / -1;
+}
+.dash-log li {
+  display: grid;
+  grid-template-columns: 6.25rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--dim);
+}
+.dash-log li:first-child {
+  padding-top: 0;
+}
+.dash-log li:last-child {
+  padding-bottom: 0;
+}
+.dash-log li + li {
+  border-top: 1px solid var(--line);
+}
+.dash-log time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dash-log b {
+  font-weight: 600;
+  color: var(--paper);
+}
+
+@media (min-width: 48rem) {
+  .dash-jobs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dash-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 64rem) {
+  .dash-go {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .dash-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash-line {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .dash-line li:last-child {
+    grid-column: auto;
+  }
+  /* The join between two stages points the way an order moves. */
+  .dash-line li:not(:last-child) .dash-step::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    right: -0.45rem;
+    width: 0.8rem;
+    height: 0.8rem;
+    background: inherit;
+    border: solid var(--line);
+    border-width: 1px 1px 0 0;
+    transform: translateY(-50%) rotate(45deg);
+  }
+}
+@media (min-width: 80rem) {
+  .dash-jobs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* --------------------------------------------------------------- sign-in */
+
+.adm-login {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  gap: 3rem;
+  min-height: 100dvh;
+  padding: 3rem 1.5rem;
+  border-top: 4px solid;
+  border-image: linear-gradient(
+      90deg,
+      var(--c) 0 25%,
+      var(--m) 0 50%,
+      var(--y) 0 75%,
+      var(--paper) 0
+    )
+    1;
+}
+.adm-login-brand {
+  min-width: 0;
+}
+.adm-login-brand .adm-brand {
+  width: auto;
+  font-size: 1.625rem;
+}
+/* The three plates behind the headline, settling almost into register. */
+.adm-login h1 {
+  --adm-sep: 0.035em;
+  margin-top: 2.5rem;
+  font-size: clamp(4rem, 2rem + 9vw, 9.5rem);
+  line-height: 0.86;
+  letter-spacing: -0.005em;
+  text-shadow:
+    calc(var(--adm-sep) * -1) 0 0 var(--c),
+    var(--adm-sep) calc(var(--adm-sep) * 0.6) 0 var(--m),
+    0 calc(var(--adm-sep) * 1.4) 0 var(--y);
+  animation: adm-register 0.9s var(--ease) both;
+}
+@keyframes adm-register {
+  from {
+    --adm-sep: 0.3em;
+  }
+}
+.adm-login-brand > p {
+  max-width: 34ch;
+  margin-top: 1.75rem;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+/* The sheet the form is printed on, with its crop marks. */
+.adm-login-panel {
+  position: relative;
+  width: min(100%, 26rem);
+  padding: 2rem;
+  background: var(--k2);
+  border: 1px solid var(--line);
+}
+.adm-login-panel::before {
+  content: "";
+  position: absolute;
+  inset: -0.95rem;
+  pointer-events: none;
+  --g: rgb(255 255 255 / 0.5);
+  background:
+    linear-gradient(var(--g), var(--g)) left 0 top 0.95rem / 0.65rem 1px,
+    linear-gradient(var(--g), var(--g)) left 0.95rem top 0 / 1px 0.65rem,
+    linear-gradient(var(--g), var(--g)) right 0 top 0.95rem / 0.65rem 1px,
+    linear-gradient(var(--g), var(--g)) right 0.95rem top 0 / 1px 0.65rem,
+    linear-gradient(var(--g), var(--g)) left 0 bottom 0.95rem / 0.65rem 1px,
+    linear-gradient(var(--g), var(--g)) left 0.95rem bottom 0 / 1px 0.65rem,
+    linear-gradient(var(--g), var(--g)) right 0 bottom 0.95rem / 0.65rem 1px,
+    linear-gradient(var(--g), var(--g)) right 0.95rem bottom 0 / 1px 0.65rem;
+  background-repeat: no-repeat;
+}
+.adm-login-panel form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.adm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.adm .adm-field input {
+  height: 2.75rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--color-zinc-700);
+  font-size: 1rem;
+  font-weight: 400;
+}
+.adm-field small {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--dim);
+}
+/* The storefront's button: a paper face on the three plates. */
+.adm-login-btn {
+  height: 3rem;
+  margin: 0.5rem 9px 9px 0;
+  background: var(--paper);
+  color: #000;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-stretch: 87%;
+  box-shadow:
+    3px 3px 0 var(--c),
+    6px 6px 0 var(--m),
+    9px 9px 0 var(--y);
+  transition:
+    transform 0.18s var(--ease),
+    box-shadow 0.18s var(--ease);
+}
+.adm-login-btn:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow:
+    4px 4px 0 var(--c),
+    8px 8px 0 var(--m),
+    12px 12px 0 var(--y);
+}
+.adm-login-btn:active:not(:disabled) {
+  transform: translate(8px, 8px);
+  box-shadow:
+    0 0 0 var(--c),
+    0 0 0 var(--m),
+    0 0 0 var(--y);
+}
+.adm-login-btn:disabled {
+  opacity: 0.6;
+}
+.adm-login-note {
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  background: var(--k3);
+  box-shadow: inset 4px 0 0 var(--y);
+  font-size: 0.9375rem;
+}
+
+@media (min-width: 64rem) {
+  .adm-login {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 4rem;
+    padding: 3rem clamp(2.5rem, 6vw, 7rem);
+  }
+  .adm-login-panel {
+    justify-self: end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm *,
+  .adm *::before,
+  .adm *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

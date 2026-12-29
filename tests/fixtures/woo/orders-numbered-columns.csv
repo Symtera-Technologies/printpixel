@@ -1,0 +1,2 @@
+Order Number,Order Status,Order Date,Customer Email,Customer Name,Billing Phone,Shipping Address 1,Shipping City,Shipping State,Shipping Postcode,Shipping Country,Order Subtotal,Order Shipping,Order Discount,Order Total,Payment Method,Item 1 SKU,Item 1 Name,Item 1 Qty,Item 2 SKU,Item 2 Name,Item 2 Qty
+2001,wc-completed,2026-04-02 11:15:00,edsger@example.com,Edsger Dijkstra,+92 302 1112223,9 Shortest Path,Islamabad,ICT,44000,PK,2400,100,0,2500,paypal,WIDGET-L,Large Widget,1,GADGET,Gadget,1

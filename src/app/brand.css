@@ -1,0 +1,1011 @@
+/*
+ * Print Pixel: the design vocabulary of the storefront.
+ *
+ * The palette is the press itself: K (the black bed), paper, and the three
+ * process inks. Sheets have square corners because paper does.
+ *
+ * Loaded by the storefront shell and the 404 page only, and everything that
+ * is not a class of its own is scoped to `.pp` (the storefront wrapper). The
+ * back office has its own sheet, admin/admin.css, scoped to `.adm`.
+ *
+ * Everything sits in the `components` cascade layer (element defaults in
+ * `base`), so a Tailwind utility on the same element still wins: write
+ * `class="btn w-full"` or `class="section pt-0"` and it does what it says.
+ *
+ * ---------------------------------------------------------------- index
+ *
+ * Scope      .pp                 wrapper; sets the font and the tokens below
+ * Tokens     --c --m --y         cyan, magenta, yellow        (also bg-cyan ...)
+ *            --paper --dim       text, dim text               (text-ink, text-ink-soft)
+ *            --k --k2 --k3       black, raised panels         (bg-background, bg-surface, bg-surface-raised)
+ *            --line              hairline                     (border-border-subtle)
+ *            --hh --gut --ease   header height, page gutter, the one easing curve
+ * Type       h1 h2 h3, .font-display   heading character: 800, 75% width, .94 leading.
+ *                                Size is yours (text-4xl ...); `leading-*` and
+ *                                `font-*` utilities override the rest.
+ *            .reg                C/M/Y plates behind a heading, which slide into
+ *                                register as it scrolls in (CSS only). --sep is
+ *                                the distance between plates, 0 = in register.
+ * Layout     .wrap               the page column, same edges as the header
+ *            .section            a band with the standard vertical rhythm
+ *            .section-head       heading left, note or button right
+ *            .actions            a row of buttons that wraps
+ * Buttons    .btn                paper face on a C/M/Y stack (on <a> or <button>)
+ *            .btn--ghost         outline, for dark surfaces
+ *            .btn--k             black face, for paper and ink-coloured surfaces
+ *            .btn--line          black outline, for paper and ink-coloured surfaces
+ *            .btn--sm            compact (2.75rem tall), any of the above
+ *            .icon-btn           44px square icon button (.count = badge)
+ * Print      .crop               crop marks outside the four corners. Needs 1rem
+ *                                of free space around it; --mark sets the colour.
+ *            .bar-cmyk           a C/M/Y/paper colour bar along the top edge
+ *                                (--bar sets its thickness)
+ *            .ring-k             on a paper or ink-coloured surface: focus rings
+ *                                inside it turn black
+ * 3D kit     .stage > .tilt > .yaw > .m3d      a model's camera: size it with
+ *                                font-size (--ms); planes are <i>/<b> inside .m3d
+ *            .cub                a cuboid: --w --h --d (em), --face; children
+ *                                <i class="f b l r t u">
+ *            .g3                 a group that keeps its children in 3D
+ *            .floor              the contact shadow under a model (--fy, --floor-c)
+ * Shell      .announce .site-header .logo .nav .search .menu .site-footer
+ *            .foot-grid .foot-col .wordmark .legal .skip .store-main
+ *
+ * The models themselves (.m-cards, .m-mug ...) and the home page's sections
+ * are in components/store/home/home.css.
+ */
+
+@layer theme, base, components, utilities;
+
+/* Registered as a length so that it can be animated, and so that an em in
+   it means the heading's own em. Zero is "in register". */
+@property --sep {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@layer base {
+  /* Anchor links land below the sticky header, and glide there. */
+  html:has(.pp) {
+    scroll-behavior: smooth;
+    scroll-padding-top: 4.25rem;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  .pp {
+    --k: #000;
+    --k2: #101114;
+    --k3: #16171b;
+    --paper: #f4f4f0;
+    --dim: #aeb0b6;
+    --line: rgb(255 255 255 / 0.16);
+    --c: #00aeef;
+    --m: #ec008c;
+    --y: #ffed00;
+    --hh: 4.25rem;
+    --gut: clamp(1.25rem, 4.4vw, 4rem);
+    --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+    /* `font-sans` resolves to this variable, so a utility that names the
+       body face inside the storefront gets Bricolage rather than the admin's
+       Geist. */
+    --font-geist-sans: "Bricolage Grotesque", system-ui, sans-serif;
+    font-family: var(--font-geist-sans);
+    line-height: 1.5;
+    accent-color: var(--c);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .pp ::selection {
+    background: var(--y);
+    color: #000;
+  }
+
+  .pp :focus-visible {
+    outline: 3px solid var(--y);
+    outline-offset: 3px;
+  }
+
+  /*
+   * `--tw-leading` as well as `line-height`: Tailwind's text-size utilities
+   * set their own line-height unless that variable is present, and a heading
+   * at text-4xl would otherwise open back up to 1.1.
+   */
+  .pp :is(h1, h2, h3),
+  .pp .font-display {
+    font-family: var(--display-family);
+    font-weight: 800;
+    font-stretch: 75%;
+    --tw-leading: 0.94;
+    line-height: 0.94;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+}
+
+@layer components {
+  /* ------------------------------------------------------------ layout */
+
+  .wrap {
+    width: min(100% - 2 * var(--gut), 80rem);
+    margin-inline: auto;
+  }
+
+  /* Every page but the home page sits in the page column. The home page is
+     full-bleed bands, each with its own .wrap. */
+  .store-main {
+    flex: 1;
+    width: min(100% - 2 * var(--gut), 80rem);
+    margin-inline: auto;
+    padding-block: clamp(2.5rem, 5vw, 3.5rem) clamp(4rem, 8vw, 6rem);
+  }
+  .store-main:has(> .home) {
+    width: auto;
+    margin-inline: 0;
+    padding-block: 0;
+  }
+  /* Already inside the column: a .wrap here must not inset a second time. */
+  .store-main:not(:has(> .home)) .wrap {
+    width: 100%;
+  }
+
+  .section {
+    padding-block: clamp(5rem, 10vw, 8.5rem);
+  }
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.5rem 3rem;
+    margin-bottom: clamp(2.25rem, 4vw, 3.5rem);
+  }
+  .section-head h2 {
+    font-size: clamp(2.6rem, 5.2vw, 4.75rem);
+  }
+  .section-head p {
+    max-width: 24rem;
+    color: var(--dim);
+    font-size: 1.0625rem;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem 1.5rem;
+  }
+
+  .skip {
+    position: absolute;
+    left: var(--gut);
+    top: -5rem;
+    z-index: 100;
+    padding: 0.75rem 1rem;
+    background: var(--y);
+    color: #000;
+    font-weight: 700;
+  }
+  .skip:focus {
+    top: 0.5rem;
+  }
+
+  /* ----------------------------------------------------- registration */
+
+  /* Headings are set as three ink plates behind the paper-white type.
+     --sep pulls the plates out of register; scroll brings them back. */
+  .reg {
+    text-shadow:
+      calc(var(--sep) * -1) calc(var(--sep) * -0.35) 0 var(--c),
+      var(--sep) calc(var(--sep) * 0.15) 0 var(--m),
+      calc(var(--sep) * 0.2) var(--sep) 0 var(--y);
+  }
+
+  /*
+   * The plates start a tenth of an em apart and slide together as the
+   * heading travels from the bottom edge of the screen to 60% of the way
+   * up, the way a press operator dials a sheet in. A scroll-driven
+   * animation rather than a script: it needs no hydration, so it covers a
+   * heading that streams in late on any page, and a browser without
+   * scroll timelines jumps straight to the end state, in register.
+   *
+   * The footer wordmark is the exception. It never quite arrives, and
+   * stays a touch out of register as a signature.
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    .reg {
+      animation: reg-in linear both;
+      animation-timeline: view(block 60% 2%);
+      animation-range: entry 0% exit 0%;
+    }
+    .wordmark.reg {
+      animation-name: reg-mark;
+      animation-range: entry 0% entry 100%;
+    }
+  }
+  @keyframes reg-in {
+    from {
+      --sep: 0.1em;
+    }
+    to {
+      --sep: 0em;
+    }
+  }
+  @keyframes reg-mark {
+    from {
+      --sep: 0.055em;
+    }
+    to {
+      --sep: 0.014em;
+    }
+  }
+
+  /* --------- buttons: a paper face on a stack of C, M and Y plates --- */
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.25rem;
+    padding: 0 1.5rem;
+    background: var(--paper);
+    color: #000;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    font-stretch: 87%;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    border: 0;
+    cursor: pointer;
+    box-shadow:
+      3px 3px 0 var(--c),
+      6px 6px 0 var(--m),
+      9px 9px 0 var(--y);
+    transition:
+      transform 0.18s var(--ease),
+      box-shadow 0.18s var(--ease),
+      background-color 0.18s,
+      color 0.18s;
+  }
+  .btn:hover {
+    transform: translate(-2px, -2px);
+    box-shadow:
+      4px 4px 0 var(--c),
+      8px 8px 0 var(--m),
+      12px 12px 0 var(--y);
+  }
+  .btn:active {
+    transform: translate(8px, 8px);
+    box-shadow:
+      0 0 0 var(--c),
+      0 0 0 var(--m),
+      0 0 0 var(--y);
+  }
+  .btn--ghost,
+  .btn--line {
+    background: transparent;
+    color: var(--paper);
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+  .btn--ghost:hover {
+    transform: none;
+    background: var(--paper);
+    color: #000;
+    box-shadow: inset 0 0 0 2px var(--paper);
+  }
+  .btn--ghost:active,
+  .btn--line:active {
+    transform: scale(0.97);
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+  .btn--k {
+    background: #000;
+    color: var(--paper);
+    box-shadow:
+      3px 3px 0 var(--c),
+      6px 6px 0 var(--m),
+      9px 9px 0 #fff;
+  }
+  .btn--k:hover {
+    box-shadow:
+      4px 4px 0 var(--c),
+      8px 8px 0 var(--m),
+      12px 12px 0 #fff;
+  }
+  .btn--k:active {
+    box-shadow:
+      0 0 0 var(--c),
+      0 0 0 var(--m),
+      0 0 0 #fff;
+  }
+  .btn--line {
+    color: #000;
+  }
+  .btn--line:hover {
+    transform: none;
+    background: #000;
+    color: var(--y);
+    box-shadow: inset 0 0 0 2px #000;
+  }
+  .btn--sm {
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    font-size: 0.9375rem;
+  }
+  /* A button that cannot be pressed stays flat on the sheet. */
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .icon-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex: none;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--paper);
+    cursor: pointer;
+    transition:
+      color 0.2s,
+      transform 0.2s var(--ease);
+  }
+  .icon-btn svg {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+  .icon-btn:hover {
+    color: var(--y);
+    transform: translateY(-2px);
+  }
+  .icon-btn:active {
+    transform: translateY(0);
+  }
+  .icon-btn .count {
+    position: absolute;
+    top: 0.1rem;
+    right: 0;
+    display: grid;
+    place-items: center;
+    min-width: 1.2rem;
+    height: 1.2rem;
+    padding: 0 0.25rem;
+    background: var(--y);
+    color: #000;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  /* -------------------------------------------------------- print marks */
+
+  .bar-cmyk {
+    border-top: var(--bar, 4px) solid;
+    border-image: linear-gradient(
+        90deg,
+        var(--c) 0 25%,
+        var(--m) 0 50%,
+        var(--y) 0 75%,
+        var(--paper) 0
+      )
+      1;
+  }
+
+  /* Eight hairlines, two at each corner, drawn just outside the box the way
+     a printer marks where a sheet is trimmed. */
+  .crop {
+    position: relative;
+  }
+  .crop::before {
+    content: "";
+    position: absolute;
+    inset: -0.95rem;
+    pointer-events: none;
+    --g: var(--mark, rgb(255 255 255 / 0.5));
+    background:
+      linear-gradient(var(--g), var(--g)) left 0 top 0.95rem / 0.65rem 1px,
+      linear-gradient(var(--g), var(--g)) left 0.95rem top 0 / 1px 0.65rem,
+      linear-gradient(var(--g), var(--g)) right 0 top 0.95rem / 0.65rem 1px,
+      linear-gradient(var(--g), var(--g)) right 0.95rem top 0 / 1px 0.65rem,
+      linear-gradient(var(--g), var(--g)) left 0 bottom 0.95rem / 0.65rem 1px,
+      linear-gradient(var(--g), var(--g)) left 0.95rem bottom 0 / 1px 0.65rem,
+      linear-gradient(var(--g), var(--g)) right 0 bottom 0.95rem / 0.65rem 1px,
+      linear-gradient(var(--g), var(--g)) right 0.95rem bottom 0 / 1px 0.65rem;
+    background-repeat: no-repeat;
+  }
+
+  .ring-k:focus-visible,
+  .ring-k :focus-visible {
+    outline-color: #000;
+  }
+
+  /* ---- 3D kit: models are planes and cuboids sized in em, so font-size
+     scales them ---- */
+
+  .stage {
+    display: grid;
+    place-items: center;
+    perspective: 54em;
+    font-size: var(--ms, 1rem);
+    pointer-events: none;
+  }
+  .stage,
+  .tilt,
+  .yaw,
+  .m3d,
+  .cub,
+  .g3 {
+    transform-style: preserve-3d;
+  }
+  .tilt,
+  .yaw,
+  .m3d,
+  .cub,
+  .g3 {
+    display: block;
+    position: relative;
+    width: 0;
+    height: 0;
+  }
+  .tilt {
+    transform: rotateX(-20deg);
+  }
+  .yaw {
+    transform: rotateY(-30deg);
+  }
+  .m3d i,
+  .m3d b,
+  .m3d .floor {
+    position: absolute;
+    display: block;
+  }
+  .m3d .cub,
+  .m3d .g3 {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  .floor {
+    width: 15em;
+    height: 15em;
+    left: -7.5em;
+    top: -7.5em;
+    border-radius: 50%;
+    background: radial-gradient(
+      closest-side,
+      var(--floor-c, rgb(255 255 255 / 0.14)),
+      transparent
+    );
+    transform: translateY(var(--fy, 4em)) rotateX(90deg);
+  }
+
+  .cub > i {
+    background: var(--face, #f4f4f0);
+  }
+  .cub > i::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: var(--s, 0);
+  }
+  .cub > .f,
+  .cub > .b {
+    width: var(--w);
+    height: var(--h);
+    left: calc(var(--w) / -2);
+    top: calc(var(--h) / -2);
+  }
+  .cub > .l,
+  .cub > .r {
+    width: var(--d);
+    height: var(--h);
+    left: calc(var(--d) / -2);
+    top: calc(var(--h) / -2);
+  }
+  .cub > .t,
+  .cub > .u {
+    width: var(--w);
+    height: var(--d);
+    left: calc(var(--w) / -2);
+    top: calc(var(--d) / -2);
+  }
+  .cub > .f {
+    --s: 0.05;
+    transform: translateZ(calc(var(--d) / 2));
+  }
+  .cub > .b {
+    --s: 0.3;
+    transform: rotateY(180deg) translateZ(calc(var(--d) / 2));
+  }
+  .cub > .r {
+    --s: 0.22;
+    transform: rotateY(90deg) translateZ(calc(var(--w) / 2));
+  }
+  .cub > .l {
+    --s: 0.13;
+    transform: rotateY(-90deg) translateZ(calc(var(--w) / 2));
+  }
+  .cub > .t {
+    transform: rotateX(90deg) translateZ(calc(var(--h) / 2));
+  }
+  .cub > .u {
+    --s: 0.45;
+    transform: rotateX(-90deg) translateZ(calc(var(--h) / 2));
+  }
+
+  /* ------------------------------------------- announcement and header */
+
+  .announce {
+    background: var(--k2);
+    font-size: 0.9375rem;
+    text-align: center;
+  }
+  .announce p {
+    padding: 0.5rem var(--gut);
+  }
+  .announce a {
+    display: inline-block;
+    padding: 0.25rem 0;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    height: var(--hh);
+    background: #000;
+    border-bottom: 1px solid var(--line);
+  }
+  .site-header .wrap {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: clamp(0.75rem, 1.8vw, 1.75rem);
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-right: auto;
+    font-weight: 800;
+    font-stretch: 75%;
+    font-size: 1.625rem;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .logo-mark {
+    width: 1.5rem;
+    height: 1.5rem;
+    flex: none;
+  }
+  /* An uploaded logo is as wide as the shop set it, and never taller than
+     the header can hold. */
+  .logo img {
+    height: auto;
+    max-height: 2.75rem;
+    object-fit: contain;
+  }
+  .nav {
+    display: flex;
+    gap: clamp(1rem, 1.7vw, 1.75rem);
+    margin-right: auto;
+  }
+  .nav a {
+    position: relative;
+    padding: 0.85rem 0;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .nav a::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0.45rem;
+    height: 2px;
+    background: var(--tint, var(--paper));
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    transition: transform 0.25s var(--ease);
+  }
+  .nav a:hover::after,
+  .nav a:focus-visible::after {
+    transform: scaleX(1);
+  }
+  .search {
+    position: relative;
+  }
+  .search svg {
+    position: absolute;
+    left: 0.85rem;
+    top: 50%;
+    width: 1.1rem;
+    height: 1.1rem;
+    translate: 0 -50%;
+    pointer-events: none;
+    color: var(--dim);
+  }
+  .search input {
+    width: clamp(11.5rem, 15vw, 13.5rem);
+    height: 2.75rem;
+    padding: 0 0.9rem 0 2.6rem;
+    background: var(--k2);
+    border: 1px solid var(--line);
+    border-radius: 0;
+    color: var(--paper);
+    font: inherit;
+    font-size: 0.9375rem;
+    transition: border-color 0.2s;
+  }
+  .search input::placeholder {
+    color: var(--dim);
+  }
+  .search input:hover,
+  .search input:focus {
+    border-color: var(--paper);
+  }
+  .menu-btn {
+    display: none;
+  }
+
+  /* ------------------------------------- mobile menu (a native dialog) */
+
+  .menu {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0 var(--gut) 2rem;
+    border: 0;
+    background: #000;
+    color: var(--paper);
+    overflow-y: auto;
+  }
+  .menu[open] {
+    display: grid;
+    align-content: start;
+    gap: 1.5rem;
+  }
+  .menu::backdrop {
+    background: #000;
+  }
+  .menu-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--hh);
+  }
+  .menu .search input {
+    width: 100%;
+    font-size: 1rem;
+  }
+  .menu-nav {
+    display: grid;
+  }
+  .menu-nav a {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--line);
+    font-size: clamp(1.6rem, 6.6vw, 2.4rem);
+    font-weight: 800;
+    font-stretch: 75%;
+    line-height: 1.05;
+    text-decoration: none;
+  }
+  .menu-nav a::before {
+    content: "";
+    flex: none;
+    width: 0.55em;
+    height: 0.55em;
+    background: var(--tint, var(--paper));
+  }
+  .menu .btn {
+    justify-self: start;
+    margin-top: 0.5rem;
+  }
+
+  /* ------------------------------------------------------------ footer */
+
+  .site-footer {
+    padding-block: clamp(4rem, 7vw, 6rem) 2rem;
+    border-top: 1px solid var(--line);
+    overflow: clip;
+  }
+  /* The home page ends on the yellow quote sheet, which is its own edge. */
+  .store-main:has(> .home) + .site-footer {
+    border-top: 0;
+  }
+  .foot-grid {
+    display: grid;
+    grid-template-columns: 1.5fr repeat(var(--cols, 4), 1fr);
+    gap: 2.5rem 2rem;
+  }
+  .foot-brand {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 1rem;
+  }
+  .foot-brand p {
+    max-width: 18rem;
+    color: var(--dim);
+  }
+  .foot-col h3 {
+    margin-bottom: 0.75rem;
+    font-size: 1.25rem;
+    font-stretch: 87%;
+    letter-spacing: 0;
+  }
+  .foot-col :is(a, address) {
+    display: inline-block;
+    padding: 0.45rem 0;
+    color: var(--dim);
+    font-style: normal;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .foot-col a {
+    background: linear-gradient(var(--paper), var(--paper)) 0
+      calc(100% - 0.35rem) / 0 1px no-repeat;
+    transition:
+      color 0.2s,
+      background-size 0.3s var(--ease);
+  }
+  .foot-col a:hover,
+  .foot-col a:focus-visible {
+    color: var(--paper);
+    background-size: 100% 1px;
+  }
+  .wordmark {
+    margin-top: clamp(3rem, 6vw, 5rem);
+    font-size: min(28.4vw, 25.2rem);
+    font-weight: 800;
+    font-stretch: 75%;
+    line-height: 0.82;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .legal {
+    margin-top: 1.75rem;
+    color: var(--dim);
+    font-size: 0.875rem;
+  }
+
+  /* The floating WhatsApp button: a paper key on two ink plates. */
+  .wa-btn {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    background: var(--paper);
+    color: #000;
+    box-shadow:
+      3px 3px 0 var(--c),
+      6px 6px 0 var(--m);
+    transition:
+      transform 0.18s var(--ease),
+      box-shadow 0.18s var(--ease);
+  }
+  .wa-btn svg {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  .wa-btn:hover {
+    transform: translate(-2px, -2px);
+    box-shadow:
+      4px 4px 0 var(--c),
+      8px 8px 0 var(--m);
+  }
+  .wa-btn:active {
+    transform: translate(6px, 6px);
+    box-shadow:
+      0 0 0 var(--c),
+      0 0 0 var(--m);
+  }
+
+  /* -------------------------------------------------------- responsive */
+
+  @media (max-width: 72.5rem) {
+    .nav {
+      display: none;
+    }
+    .menu-btn {
+      display: grid;
+    }
+  }
+  @media (max-width: 56.25rem) {
+    .foot-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .foot-brand {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 35rem) {
+    .site-header .wrap > .search {
+      display: none;
+    }
+    .foot-grid {
+      gap: 2rem 1.25rem;
+    }
+  }
+}
+
+/*
+ * The shared form primitives (components/ui) on the storefront.
+ *
+ * They are written in plain Tailwind utilities, and each carries a `ui-*`
+ * marker class. Inside `.pp` the markers restate the parts that have to
+ * change (admin/admin.css does the same inside `.adm`) -- and they are
+ * outside every cascade layer on purpose, because that is what lets them win
+ * over the utilities on the same element.
+ */
+.pp .ui-input {
+  min-height: 2.75rem;
+  background: var(--k2);
+  border-color: var(--line);
+  border-radius: 0;
+  color: var(--paper);
+  /* 16px, or iOS zooms the page when the field takes focus. */
+  font-size: 1rem;
+}
+.pp .ui-input::placeholder {
+  color: var(--dim);
+}
+.pp .ui-input:hover,
+.pp .ui-input:focus {
+  border-color: var(--paper);
+}
+/* The shared input carries `outline-none`, which beats the layered .pp ring. */
+.pp .ui-input:focus-visible {
+  outline: 3px solid var(--y);
+  outline-offset: 3px;
+}
+/* A phone keyboard leaves no room for the pinned product: let it scroll away while somebody types. */
+@media (max-width: 63.99rem) {
+  .pp .cz:has(textarea:focus, input[name="qty"]:focus) .cz-view {
+    position: static;
+  }
+}
+.pp .ui-label {
+  color: var(--paper);
+}
+.pp .ui-hint {
+  color: var(--dim);
+}
+/* Paper text behind a magenta bar: magenta type on a raised panel is under 4.5:1. */
+.pp .ui-error {
+  color: var(--paper);
+  font-weight: 500;
+  border-left: 3px solid var(--m);
+  padding-left: 0.5rem;
+}
+.pp .ui-card {
+  background: var(--k2);
+  border-color: var(--line);
+  border-radius: 0;
+}
+.pp :is(.ui-btn, .ui-btn-2, .ui-btn-danger) {
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  font-stretch: 87%;
+  white-space: nowrap;
+  transition:
+    transform 0.18s var(--ease),
+    box-shadow 0.18s var(--ease),
+    background-color 0.18s,
+    color 0.18s;
+}
+.pp .ui-btn {
+  background: var(--paper);
+  color: #000;
+  box-shadow:
+    3px 3px 0 var(--c),
+    6px 6px 0 var(--m),
+    9px 9px 0 var(--y);
+}
+.pp .ui-btn:hover:not(:disabled) {
+  background: var(--paper);
+  transform: translate(-2px, -2px);
+  box-shadow:
+    4px 4px 0 var(--c),
+    8px 8px 0 var(--m),
+    12px 12px 0 var(--y);
+}
+.pp .ui-btn:active:not(:disabled) {
+  transform: translate(8px, 8px);
+  box-shadow:
+    0 0 0 var(--c),
+    0 0 0 var(--m),
+    0 0 0 var(--y);
+}
+.pp .ui-btn-2 {
+  background: transparent;
+  color: var(--paper);
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.pp .ui-btn-2:hover:not(:disabled) {
+  background: var(--paper);
+  color: #000;
+}
+.pp .ui-btn-danger {
+  background: transparent;
+  color: var(--m);
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.pp .ui-btn-danger:hover:not(:disabled) {
+  background: var(--m);
+  color: #000;
+}
+.pp .ui-msg {
+  border-radius: 0;
+  background: var(--k2);
+  color: var(--paper);
+  box-shadow: inset 4px 0 0 var(--m);
+}
+.pp .ui-msg--ok {
+  box-shadow: inset 4px 0 0 var(--c);
+}
+/* Status badges are printed in the inks: there is no green on this press. */
+.pp .ui-badge {
+  border-radius: 0;
+  font-weight: 700;
+}
+.pp .ui-badge--neutral {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pp .ui-badge--green {
+  background: var(--c);
+  color: #000;
+}
+.pp .ui-badge--amber {
+  background: var(--y);
+  color: #000;
+}
+.pp .ui-badge--red {
+  background: var(--m);
+  color: #000;
+}
+.pp .ui-badge--blue {
+  background: transparent;
+  color: var(--c);
+  box-shadow: inset 0 0 0 1px var(--c);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.pp) {
+    scroll-behavior: auto;
+  }
+  .pp *,
+  .pp *::before,
+  .pp *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

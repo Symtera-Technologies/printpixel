@@ -1,0 +1,6 @@
+Order Number,Order Status,Order Date,Customer Email,Customer Name,Billing Phone,Shipping Address 1,Shipping Address 2,Shipping City,Shipping State,Shipping Postcode,Shipping Country,Order Subtotal,Order Shipping,Order Discount,Order Total,Payment Method,Item SKU,Item Name,Item Quantity,Item Total
+1001,wc-processing,2026-03-01 14:30:00,ada@example.com,Ada Lovelace,+92 300 1234567,12 Analytical Way,Flat 2,Lahore,Punjab,54000,PK,3700,200,0,3900,stripe,WIDGET-L,Large Widget,1,1299
+1001,wc-processing,2026-03-01 14:30:00,ada@example.com,Ada Lovelace,+92 300 1234567,12 Analytical Way,Flat 2,Lahore,Punjab,54000,PK,3700,200,0,3900,stripe,GADGET,Gadget,2,799
+1001,wc-processing,2026-03-01 14:30:00,ada@example.com,Ada Lovelace,+92 300 1234567,12 Analytical Way,Flat 2,Lahore,Punjab,54000,PK,3700,200,0,3900,stripe,NOT-IN-SHOP,Something Else,1,1602
+1002,wc-completed,2026-03-04 09:05:00,grace@example.com,Grace Hopper,,,,,,,,1500,0,0,1500,cod,TEE-S-BLUE,Cotton T-Shirt - S Blue,1,1500
+1003,awaiting-pickup,2026-03-07 17:45:00,alan@example.com,Alan Turing,+92 301 7654321,5 Enigma Street,,Karachi,Sindh,75500,PK,1000,150,50,1500,bacs,GADGET,Gadget,1,1000

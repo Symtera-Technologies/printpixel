@@ -1,0 +1,812 @@
+// Prisma 7: the datasource URL lives in prisma.config.ts, not here.
+// Money is stored as integer MINOR units (e.g. paise/cents) everywhere -- never float.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------------------------------------------------------------- admin users
+
+enum AdminRole {
+  OWNER
+  STAFF
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         AdminRole @default(STAFF)
+  /// Deactivation rather than deletion: an admin's name is quoted in the
+  /// OrderEvent history, so the row has to outlive their access. It is checked
+  /// on every request, so turning it off ends a live session at once.
+  isActive     Boolean   @default(true)
+  /// Bumped whenever every session this admin holds has to stop working --
+  /// today, a password reset. The number is stamped into the session token, so
+  /// revocation is an integer comparison rather than a clock comparison: no
+  /// timezones, and no one-second window where a token issued in the same
+  /// second as the reset survives.
+  sessionEpoch Int     @default(0)
+  /// When that password was last set, for the screen to show. Audit only --
+  /// sessionEpoch is what access actually rests on.
+  passwordChangedAt DateTime?
+  /// The TOTP secret for two-step sign-in, encrypted (lib/secrets.ts) because
+  /// it is a credential: anybody who reads it can mint this admin's codes.
+  /// Written when enrolment starts, which is before totpEnabledAt is set.
+  totpSecret        String?   @db.Text
+  /// The switch, and the audit date in one. Null -- the default for every
+  /// admin, old rows included -- means two-step sign-in is off for them, and
+  /// only they can turn it on.
+  totpEnabledAt     DateTime?
+  /// The last time step accepted at sign-in. A code stays valid for ninety
+  /// seconds, and this is what stops it being spent twice inside them.
+  totpLastStep      Int?
+  /// SHA-256 of each recovery code still unused, as a JSON array. A single
+  /// fast hash is right here, unlike a password: these are 80 random bits, so
+  /// there is no dictionary to slow an attacker down with.
+  totpRecoveryCodes String?   @db.Text
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+/// One line per change an admin made, shop-wide.
+///
+/// Deliberately not a foreign key to AdminUser and deliberately denormalised:
+/// `actorName` is a snapshot, so the log still reads correctly after an admin
+/// is renamed or their row is gone. An audit trail that can be rewritten by
+/// editing another table is not an audit trail.
+///
+/// `message` is the sentence the action already told the admin who did it --
+/// written for a person, not a machine. Nothing here is parsed back.
+model ActivityLog {
+  id String @id @default(cuid())
+
+  /// Null only for a write with no signed-in admin behind it, which today
+  /// means none: every path through the admin calls requireAdmin() first.
+  actorId   String? @db.VarChar(191)
+  actorName String  @db.VarChar(191)
+
+  /// What kind of thing changed -- "product", "order", "setting". A short
+  /// string rather than an enum: adding a screen must not need a migration,
+  /// and the filter offers whatever lib/activity.ts lists.
+  entity String @db.VarChar(32)
+  /// Which one, as the admin URL names it: a product id, an order number, a
+  /// settings key. Null when the change is not about one row.
+  entityId String? @db.VarChar(191)
+
+  message   String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  // By name, not only by id: the screen's "who" filter is a person, and one
+  // person can hold several rows over the years -- an account deleted and
+  // made again is a new id and the same colleague.
+  @@index([actorName, createdAt])
+  @@index([actorId, createdAt])
+  @@index([entity, entityId])
+}
+
+// ------------------------------------------------------------ member accounts
+
+/// A customer who signed up.
+///
+/// Optional by design: the shop still takes guest orders, and most of them are
+/// guest orders. An account adds one thing -- somewhere to watch an order from
+/// a second device -- and so it carries only what that needs: a way to sign
+/// in, the details the checkout can fill in, and nothing about payment, because
+/// cash on delivery never gives the shop anything to store.
+///
+/// Mirrors AdminUser where it matters: `isActive` is what access rests on, and
+/// `sessionEpoch` is stamped into the token so a password change ends every
+/// session exactly rather than approximately. See lib/members.ts.
+model Customer {
+  id           String  @id @default(cuid())
+  email        String  @unique
+  passwordHash String
+  name         String
+  phone        String?
+
+  /// The delivery details the checkout offers to fill in. Held here rather
+  /// than read back off the last order, so moving house is one deliberate
+  /// edit instead of a surprise the next time something is ordered.
+  address1   String?
+  address2   String?
+  city       String?
+  state      String?
+  postalCode String?
+  country    String?
+
+  isActive          Boolean   @default(true)
+  sessionEpoch      Int       @default(0)
+  passwordChangedAt DateTime?
+  lastLoginAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  orders Order[]
+}
+
+// -------------------------------------------------------------------- catalog
+
+/// A maker, label or marque. A product points at one, which buys the shop a
+/// /brand/[slug] listing, a filter on the catalogue, and a `brand` on the
+/// Product markup search engines read.
+model Brand {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?  @db.Text
+  logoPath    String?
+  website     String?
+  position    Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+
+  @@index([isActive, position])
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?  @db.Text
+  imagePath   String?
+  position    Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products ProductCategory[]
+
+  @@index([isActive, position])
+}
+
+/// A product's membership of a category.
+///
+/// A product sits in as many categories as it belongs in. A glutathione
+/// capsule is both "Skin" and "Immunity"; pinning it to one meant the other
+/// category's page simply did not list it, and the Woo importer threw the
+/// extra categories away on the way in.
+///
+/// `position` is what keeps the places that can only show ONE category
+/// honest: 0 is the main one, and it is what the breadcrumb, the related-
+/// products row, the admin list and the Product JSON-LD read. Without it
+/// each of those would pick arbitrarily and could disagree with the others
+/// about the same product.
+model ProductCategory {
+  productId  String
+  categoryId String
+  /// 0 is the main category. The rest follow in the order they were listed.
+  position   Int    @default(0)
+
+  /// Cascade on the membership, not on Product: deleting a category takes
+  /// these rows and leaves the products, each sitting in one category fewer.
+  /// That is the guarantee Product.categoryId's `onDelete: SetNull` gave.
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([productId, categoryId])
+  @@index([categoryId])
+  @@index([productId, position])
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Product {
+  id          String        @id @default(cuid())
+  name        String
+  slug        String        @unique
+  /// Both hold sanitised HTML -- a Woo description is a table and a heading,
+  /// and flattening it to text lost the tables. Rendered through
+  /// lib/rich-text.ts, never interpolated raw. Text rather than VarChar
+  /// because a short description that holds an ingredient table outgrew 500.
+  shortDesc   String?       @db.Text
+  description String?       @db.Text
+  /// Per-product title colour, as #rrggbb. Null means the theme's accent,
+  /// so a product left alone follows a later theme change.
+  headlineColor String?     @db.VarChar(9)
+  status      ProductStatus @default(DRAFT)
+  isFeatured  Boolean       @default(false)
+  /// Nullable, and stays nullable: a shop that sells its own goods has no
+  /// brands to speak of, and deleting one must not take its products with it.
+  brandId     String?
+  seoTitle    String?
+  seoDesc     String?       @db.VarChar(500)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // Denormalised from variants so listing pages can sort/filter by price and
+  // show sold-out state without aggregating. Recomputed by syncProductRollup().
+  minPriceMinor Int @default(0)
+  maxPriceMinor Int @default(0)
+  totalStock    Int @default(0)
+
+  /// False for a product that cannot run out -- made to order, printed on
+  /// demand, a service. Its variants keep a stock number for reference, but
+  /// nothing is reserved or decremented and it never shows as sold out.
+  trackInventory Boolean @default(true)
+
+  /// Hard ceiling on units of THIS product in one order. 0 means "no product
+  /// rule", and the store-wide limit in Setting applies on its own.
+  maxPerOrder Int @default(0)
+
+  /// The fewest units one cart line of this product may carry. 1 means no
+  /// minimum. Print runs have a floor (50 mugs, 100 flyers), and it is a fact
+  /// about the product, so it lives here beside maxPerOrder.
+  minOrderQty Int @default(1)
+
+  /// Which built-in mockup the customiser draws this product on: a key of
+  /// MOCKUPS in lib/mockups.ts ("tshirt", "mug"). Null means the product is
+  /// sold as it is and takes no artwork.
+  mockup String? @db.VarChar(32)
+
+  // Denormalised from approved reviews so a listing card can show stars without
+  // an aggregate per product. Recomputed by syncProductRating().
+  ratingSum   Int @default(0)
+  ratingCount Int @default(0)
+
+  categories ProductCategory[]
+  brand    Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  images   ProductImage[]
+  options  ProductOption[]
+  variants ProductVariant[]
+  reviews  Review[]
+  printAreas PrintArea[]
+  priceBreaks PriceBreak[]
+
+  @@index([status, isFeatured])
+  @@index([brandId, status])
+  @@index([status, minPriceMinor])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  path      String
+  alt       String?
+  position  Int     @default(0)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, position])
+}
+
+// An option is an axis ("Size"); its values are the choices ("S", "M", "L").
+model ProductOption {
+  id        String @id @default(cuid())
+  productId String
+  name      String
+  position  Int    @default(0)
+
+  product Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  values  ProductOptionValue[]
+
+  @@unique([productId, name])
+  @@index([productId, position])
+}
+
+model ProductOptionValue {
+  id       String @id @default(cuid())
+  optionId String
+  value    String
+  position Int    @default(0)
+
+  option   ProductOption        @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  variants VariantOptionValue[]
+
+  @@unique([optionId, value])
+  @@index([optionId, position])
+}
+
+// Every product has at least one variant. A product without options gets a
+// single variant labelled "Default", so cart/checkout/stock stay uniform.
+model ProductVariant {
+  id             String   @id @default(cuid())
+  productId      String
+  sku            String   @unique
+  label          String
+  priceMinor     Int
+  compareAtMinor Int?
+  /// What this variant costs the shop, in minor units.
+  ///
+  /// Nullable on purpose: null is "nobody has recorded it", which is a
+  /// different thing from 0, a genuinely free item. Margin reports exclude
+  /// null rather than treating the cost as nothing and reporting 100% margin
+  /// on a product whose cost simply has not been entered yet.
+  costMinor      Int?
+  stock          Int      @default(0)
+  lowStockAt     Int      @default(3)
+  isActive       Boolean  @default(true)
+  position       Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  product      Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  optionValues VariantOptionValue[]
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
+
+  @@index([productId, position])
+  @@index([stock])
+}
+
+model VariantOptionValue {
+  variantId     String
+  optionValueId String
+
+  variant     ProductVariant     @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  optionValue ProductOptionValue @relation(fields: [optionValueId], references: [id], onDelete: Cascade)
+
+  @@id([variantId, optionValueId])
+  @@index([optionValueId])
+}
+
+// --------------------------------------------------------------- bulk pricing
+
+/// A quantity break: with `minQty` or more of the product in one order, every
+/// unit is `percentOff` percent cheaper. A percentage rather than a price, so
+/// one row holds for every variant whatever each one costs. The rule itself is
+/// in lib/price-breaks.ts; the cart applies it.
+model PriceBreak {
+  id         String @id @default(cuid())
+  productId  String
+  minQty     Int
+  percentOff Int
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, minQty])
+}
+
+// -------------------------------------------------------------- customisation
+
+/// A named place artwork can be printed on a product: "Front / Left chest".
+///
+/// `side` is a side key of the product's mockup template (lib/mockups.ts), so
+/// a T-shirt has areas on "front" and "back" and a mug has one on "wrap". A
+/// shopper picks at most one area per side. The rectangle is in units of the
+/// mockup's 1000 x 1000 canvas; the artwork is fitted inside it, never cropped.
+model PrintArea {
+  id        String @id @default(cuid())
+  productId String
+  side      String @db.VarChar(32)
+  name      String @db.VarChar(64)
+  x         Int
+  y         Int
+  w         Int
+  h         Int
+  position  Int    @default(0)
+
+  product    Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  cartPrints CartItemPrint[]
+
+  @@index([productId, position])
+}
+
+/// A file a customer uploaded to be printed.
+///
+/// Two files on disk per row: the original bytes, kept untouched for the press
+/// and only ever handed to a signed-in admin, and a WebP preview the mockups
+/// show. See lib/artwork.ts.
+model Artwork {
+  id           String   @id @default(cuid())
+  originalPath String
+  originalName String
+  mime         String   @db.VarChar(64)
+  bytes        Int
+  width        Int
+  height       Int
+  previewPath  String
+  createdAt    DateTime @default(now())
+
+  cartPrints  CartItemPrint[]
+  orderPrints OrderItemPrint[]
+  quotes      QuoteRequest[]
+
+  @@index([createdAt])
+}
+
+// ----------------------------------------------------------------------- cart
+
+// Guest carts keyed by an opaque token in an httpOnly cookie. No login.
+model Cart {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items CartItem[]
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  variantId String
+  qty       Int
+  /// What the shopper wants the print room to know about this line.
+  notes     String?  @db.Text
+  addedAt   DateTime @default(now())
+
+  cart    Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  prints  CartItemPrint[]
+
+  // Price is read live from the variant; it is only locked at order time.
+  // Not unique on the variant any more: two lines of the same shirt with
+  // different artwork are two different jobs. Lines WITHOUT prints still merge,
+  // which lib/cart.ts does by looking for one.
+  @@index([cartId, variantId])
+}
+
+/// One piece of artwork placed on one print area of a cart line.
+model CartItemPrint {
+  id          String @id @default(cuid())
+  cartItemId  String
+  printAreaId String
+  artworkId   String
+
+  cartItem  CartItem  @relation(fields: [cartItemId], references: [id], onDelete: Cascade)
+  printArea PrintArea @relation(fields: [printAreaId], references: [id], onDelete: Cascade)
+  artwork   Artwork   @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+
+  @@index([cartItemId])
+  @@index([printAreaId])
+  @@index([artworkId])
+}
+
+// --------------------------------------------------------------------- orders
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PACKED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+
+model Order {
+  id     String @id @default(cuid())
+  number String @unique
+
+  /// The member account this order belongs to, when it has one.
+  ///
+  /// Null on every guest order, and most orders are guest orders. It is set
+  /// when a signed-in member checks out, and when a member later proves an
+  /// older order was theirs -- never by matching the email alone, because an
+  /// address nobody has verified is not proof of anything. See lib/members.ts.
+  customerId String?
+
+  /// The delivery details as they were typed at checkout. Deliberately a
+  /// snapshot, not a read-through to Customer: the parcel goes where the
+  /// order said, whatever the account says afterwards.
+  customerName String
+  email        String
+  phone        String
+
+  address1   String
+  address2   String?
+  city       String
+  state      String
+  postalCode String
+  country    String
+  notes      String? @db.Text
+
+  subtotalMinor Int
+  shippingMinor Int @default(0)
+  discountMinor Int @default(0)
+  totalMinor    Int
+
+  status        OrderStatus   @default(PENDING)
+  paymentMethod String        @default("COD")
+  paymentStatus PaymentStatus @default(UNPAID)
+
+  /// Where the parcel is, as far as the shop knows: typed in by an admin when
+  /// the order is handed to a courier. All three are optional and independent
+  /// -- plenty of local couriers give a number and no website, and some give
+  /// a link and nothing else.
+  trackingCarrier String?
+  trackingNumber  String?
+  trackingUrl     String? @db.Text
+
+  placedAt    DateTime  @default(now())
+  paidAt      DateTime?
+  shippedAt   DateTime?
+  deliveredAt DateTime?
+  cancelledAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  customer Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+  events   OrderEvent[]
+
+  @@index([status, placedAt])
+  @@index([email])
+  @@index([customerId, placedAt])
+}
+
+// Snapshots name/sku/price so editing or deleting a product never rewrites history.
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  variantId String?
+
+  productName    String
+  variantLabel   String
+  sku            String
+  unitPriceMinor Int
+  /// The cost at the moment of sale, copied from the variant the way
+  /// unitPriceMinor is copied from its price.
+  ///
+  /// Without this, editing a variant's cost would silently restate the margin
+  /// of every order ever placed for it. Null on lines sold before costs were
+  /// recorded, and on lines whose variant never had one; margin reports leave
+  /// those out and say how many they left out.
+  unitCostMinor  Int?
+  qty            Int
+  lineTotalMinor Int
+  imagePath      String?
+  /// Snapshots, like everything else on this row: the mockup template the
+  /// product had when it was ordered, and the shopper's note to the print room.
+  mockup         String? @db.VarChar(32)
+  notes          String? @db.Text
+
+  order   Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant?  @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  prints  OrderItemPrint[]
+
+  @@index([orderId])
+}
+
+/// What is to be printed where on an order line, frozen at order time.
+///
+/// Side, placement and rectangle are copies, not references to PrintArea: an
+/// admin renaming or deleting an area must not rewrite a job already taken.
+/// The artwork row is referenced so the admin can download the original file.
+model OrderItemPrint {
+  id          String  @id @default(cuid())
+  orderItemId String
+  artworkId   String?
+  side        String  @db.VarChar(32)
+  sideLabel   String  @db.VarChar(64)
+  placement   String  @db.VarChar(64)
+  x           Int
+  y           Int
+  w           Int
+  h           Int
+  previewPath String
+  position    Int     @default(0)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  artwork   Artwork?  @relation(fields: [artworkId], references: [id], onDelete: SetNull)
+
+  @@index([orderItemId])
+  @@index([artworkId])
+}
+
+model OrderEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  type      String
+  message   String   @db.Text
+  actorId   String?
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
+// ------------------------------------------------------------- CMS misc
+
+model Page {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  body        String   @db.Text
+  seoTitle    String?
+  seoDesc     String?  @db.VarChar(500)
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Setting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+/// Slides for the home-page hero. Editable in /admin/home; `position` orders
+/// them and `isActive` hides one without losing its copy or image.
+model HeroSlide {
+  id           String   @id @default(cuid())
+  headline     String
+  subheadline  String?  @db.VarChar(500)
+  ctaLabel     String?
+  ctaHref      String?
+  imagePath    String?
+  imageAlt     String?
+  /// The stored image's own pixel size, recorded at upload. Drives the
+  /// "Match the image" banner shape, which is the only way a pre-made banner
+  /// survives uncropped: every other shape is a fixed ratio the artwork has
+  /// to be cut down to. Null for slides uploaded before this was recorded,
+  /// and for slides with no image at all.
+  imageWidth   Int?
+  imageHeight  Int?
+  /// Whether the headline, subheadline and button are drawn over the image.
+  /// Off for artwork that already has its own text set into it -- ours would
+  /// land on top of theirs, and the legibility scrim would dim the whole
+  /// banner to make room for copy nobody asked to show.
+  showText     Boolean  @default(true)
+  position     Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, position])
+}
+
+/// Customer reviews. Nothing is shown on the storefront until an admin sets
+/// isApproved -- an unmoderated review box on a public site is a spam funnel.
+/// Product.ratingSum/ratingCount are kept in step by syncProductRating().
+model Review {
+  id          String   @id @default(cuid())
+  productId   String
+  authorName  String
+  rating      Int
+  title       String?
+  body        String   @db.Text
+  isApproved  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, isApproved, createdAt])
+  @@index([isApproved, createdAt])
+}
+
+// --------------------------------------------------------------------- quotes
+
+/// A request for a price on a job the catalogue cannot price by itself: a
+/// custom size, a large quantity, a product that is not listed. Written by the
+/// public form on /p/custom-quote, answered from /admin/quotes.
+///
+/// `product` and `details` are free text on purpose: a quote is for the job
+/// that does not fit the catalogue's options.
+model QuoteRequest {
+  id         String    @id @default(cuid())
+  name       String
+  phone      String    @db.VarChar(40)
+  email      String?
+  product    String
+  quantity   Int
+  city       String
+  neededBy   DateTime? @db.Date
+  details    String    @db.Text
+  artworkId  String?
+  /// Null while the shop still owes the customer an answer.
+  answeredAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  artwork Artwork? @relation(fields: [artworkId], references: [id], onDelete: SetNull)
+
+  @@index([answeredAt, createdAt])
+  @@index([artworkId])
+}
+
+// -------------------------------------------------------------------- imports
+
+/// One upload of a WooCommerce CSV, from the moment it lands to the moment the
+/// last row is accounted for.
+///
+/// The batch and its rows are the whole bookkeeping of an import: progress,
+/// resume point, report, and -- via ImportRow.sourceRef -- the idempotency key
+/// that stops a second run duplicating a catalogue. Product and Order carry no
+/// WordPress-shaped column precisely because this table exists.
+model ImportBatch {
+  id          String  @id @default(cuid())
+  /// "products" | "orders"
+  kind        String
+  /// Where the rows came from. Phase one is always csv-woocommerce; the REST
+  /// API importer will add its own value without changing anything else here.
+  source      String  @default("csv-woocommerce")
+  /// What the admin called the file, for the screen. The file on disk is a
+  /// uuid -- see lib/import-storage.ts.
+  filename    String
+  /// Nulled once the sweep deletes the stored file. The rows outlive it.
+  storagePath String?
+
+  /// PENDING | PREVIEWED | RUNNING | IMAGES | DONE | FAILED | CANCELLED
+  status  String
+  /// JSON, orders only: our field key -> their column header.
+  mapping String? @db.Text
+  /// JSON: updateExisting, importImages, defaultStatus.
+  options String? @db.Text
+
+  totalRows Int @default(0)
+  doneRows  Int @default(0)
+  created   Int @default(0)
+  updated   Int @default(0)
+  skipped   Int @default(0)
+  failed    Int @default(0)
+
+  /// The image pass is a second run over the same batch and keeps its own
+  /// counters, so a progress bar can say "products done, 1,204 of 2,610
+  /// photographs" instead of appearing to jump backwards.
+  imageTotal  Int @default(0)
+  imageDone   Int @default(0)
+  imageFailed Int @default(0)
+
+  startedById String
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  rows ImportRow[]
+
+  @@index([kind, status])
+  @@index([createdAt])
+}
+
+/// One product or one order from the file -- NOT one line of it.
+///
+/// A variable product occupies a parent line plus N variation lines, and an
+/// order occupies as many lines as it has items; in both cases those lines
+/// collapse into a single row here, whose rowNumber is the first line of the
+/// group. That is what makes a chunk boundary safe: a chunk can never split a
+/// product across two transactions.
+model ImportRow {
+  id        String @id @default(cuid())
+  batchId   String
+  /// First file line of this unit, 1-based, for the report.
+  rowNumber Int
+  /// Woo product id or SKU, or the Woo order number. The idempotency key.
+  sourceRef String
+  /// Our Product/Order id, once written.
+  targetId  String?
+  /// PENDING | CLAIMED | CREATED | UPDATED | SKIPPED | FAILED
+  outcome   String
+  message   String? @db.Text
+
+  /// Set by claimRows() when a chunk takes this row, and the reason claiming
+  /// is a conditional write rather than a read followed by a write: two admin
+  /// tabs committing the same batch must get disjoint sets of rows, or the
+  /// import runs twice.
+  claimToken String?
+
+  /// When claimRows() took this row. A chunk that claims rows and then dies
+  /// -- a deploy, a restart, a host out of memory -- would otherwise leave
+  /// them CLAIMED for good, since claiming only looks at PENDING rows: the
+  /// import could never finish and the owner was told it had. A claim older
+  /// than the stale window is treated as dead and offered again.
+  claimedAt  DateTime?
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, outcome])
+  @@index([batchId, rowNumber])
+  @@index([batchId, sourceRef])
+  @@index([batchId, claimToken])
+}

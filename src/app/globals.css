@@ -1,0 +1,476 @@
+@import "tailwindcss";
+
+/*
+ * `dark:` utilities answer the device, as Tailwind has them by default -- and
+ * also apply anywhere inside the storefront (`.pp`) and the back office
+ * (`.adm`), which are the black press sheet whatever the device says. Without
+ * the second rule the shared form primitives in components/ui would draw white
+ * inputs on a black page for every visitor whose laptop is set to light, and
+ * the admin's screens, which are written light-first with a `dark:` twin on
+ * everything, would be white.
+ */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    @slot;
+  }
+  &:where(.pp, .pp *, .adm, .adm *) {
+    @slot;
+  }
+}
+
+/*
+ * Print Pixel's one typeface, self-hosted, for the storefront and the back
+ * office alike. Declaring it costs nothing: the file is only fetched where
+ * text is set in it.
+ */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/brand/BricolageGrotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+
+/*
+ * Design tokens, as a page outside both shells wears them (the packing
+ * slips): a warm neutral with an ink primary and one clay accent. The
+ * storefront restates every one of these from its own stylesheet
+ * (lib/theme-css.ts) with the Print Pixel palette, and the back office pins
+ * them in app/admin/admin.css.
+ */
+:root {
+  --background: #ffffff;
+  --foreground: #1c1917;
+
+  --surface: #faf9f7;
+  --surface-raised: #ffffff;
+  --border-subtle: #e7e3de;
+
+  --ink: #1c1917;
+  --ink-soft: #57534e;
+  --ink-faint: #8a827a;
+
+  --accent: #9a3412;
+  --accent-soft: #fef3ed;
+  /* Text on an accent fill. Worked out from the accent, not assumed white:
+     see readableOn() in lib/theme.ts. */
+  --on-accent: #ffffff;
+
+  /* Primary buttons are their own colour rather than "the text colour", so a
+     shop can have black text and a green Add to cart. */
+  --button: #1c1917;
+  --button-ink: #ffffff;
+
+  /*
+   * One number behind every corner on the storefront. The whole radius scale
+   * below is a multiple of it, so "sharp / soft / round" at
+   * /admin/appearance is a single value rather than a hunt through classes.
+   * `rounded-full` is 9999px and stays a pill either way.
+   */
+  --ui-radius: 0.5rem;
+
+  /* The default heading face. A shop that picks another one restates this
+     from its own stylesheet (HEADING_FONTS in lib/theme-css.ts); the admin,
+     which never renders that stylesheet, keeps this one. */
+  --display-family: var(--font-display-fraunces), Georgia, serif;
+
+  /* Layered shadows do the depth work; a single large blur reads flat. */
+  --lift-1: 0 1px 2px rgb(28 25 23 / 0.04), 0 2px 8px rgb(28 25 23 / 0.04);
+  --lift-2: 0 2px 4px rgb(28 25 23 / 0.05), 0 8px 24px rgb(28 25 23 / 0.08);
+  --lift-3: 0 4px 8px rgb(28 25 23 / 0.06), 0 20px 48px rgb(28 25 23 / 0.14);
+}
+
+/*
+ * `color-scheme` is deliberately NOT declared here. It is written by the
+ * shop's own stylesheet (lib/theme-css.ts), which only the storefront
+ * renders, so the admin's native form controls keep following the device
+ * whatever palette the shop is forcing on its visitors.
+ *
+ * It also cannot go in the base `:root` even there: a document that declares
+ * `color-scheme: light` is saying it supports only light, and
+ * `prefers-color-scheme: dark` stops matching inside it.
+ */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border-subtle: var(--border-subtle);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-button: var(--button);
+  --color-button-ink: var(--button-ink);
+
+  /* The process inks and the paper they print on. Fixed, not themed: these
+     are what Print Pixel is, so `bg-cyan`, `text-magenta`, `border-yellow`
+     and `bg-paper` mean the same thing on every page. */
+  --color-cyan: #00aeef;
+  --color-magenta: #ec008c;
+  --color-yellow: #ffed00;
+  --color-paper: #f4f4f0;
+
+  /* Tailwind's own ratios, rebuilt as multiples of --ui-radius. */
+  --radius-sm: calc(var(--ui-radius) * 0.5);
+  --radius-md: calc(var(--ui-radius) * 0.75);
+  --radius-lg: var(--ui-radius);
+  --radius-xl: calc(var(--ui-radius) * 1.5);
+  --radius-2xl: calc(var(--ui-radius) * 2);
+  --radius-3xl: calc(var(--ui-radius) * 3);
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--display-family);
+
+  --shadow-lift-1: var(--lift-1);
+  --shadow-lift-2: var(--lift-2);
+  --shadow-lift-3: var(--lift-3);
+}
+
+/*
+ * The dark palette, for a device that asks for one. The selector is a bare
+ * `:root` on purpose: the storefront's own stylesheet (lib/theme-css.ts) uses
+ * the same one, so its palette beats this purely by coming later in the
+ * document.
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0c0a09;
+    --foreground: #f5f5f4;
+
+    --surface: #16130f;
+    --surface-raised: #1c1917;
+    --border-subtle: #2c2724;
+
+    --ink: #f5f5f4;
+    --ink-soft: #b5aea6;
+    --ink-faint: #837b73;
+
+    --accent: #fb923c;
+    --accent-soft: #231408;
+    --on-accent: #14110f;
+
+    --button: #f5f5f4;
+    --button-ink: #1c1917;
+
+    --lift-1: 0 1px 2px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
+    --lift-2: 0 2px 4px rgb(0 0 0 / 0.5), 0 8px 24px rgb(0 0 0 / 0.45);
+    --lift-3: 0 4px 8px rgb(0 0 0 / 0.5), 0 20px 48px rgb(0 0 0 / 0.6);
+
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+
+  /*
+   * The guard that makes `.full-bleed` below safe. `100vw` includes the
+   * vertical scrollbar, so on Windows and Linux a full-width element
+   * overhangs the page by a dozen pixels and the whole document gains a
+   * sideways scrollbar.
+   *
+   * `clip` rather than `hidden` on purpose: `hidden` would turn the body into
+   * a scroll container, which silently breaks `position: sticky` on anything
+   * inside it. `clip` crops the overhang and changes nothing else.
+   */
+  overflow-x: clip;
+}
+
+/*
+ * Escapes the centred page column and runs to both edges of the screen.
+ *
+ * The element stays exactly where it is in the document -- this is margins,
+ * not positioning, so it still takes its own height and the content after it
+ * follows normally. `50%` is half the parent's content width and `50vw` is
+ * half the viewport, so the negative margin is precisely the gutter on each
+ * side, whatever the column happens to be that week.
+ */
+.full-bleed {
+  /*
+   * `50%` is half the page column and `50vw` is half the viewport, so the
+   * difference is the gutter on each side, whatever the column happens to be
+   * that week.
+   *
+   * `100vw` counts the vertical scrollbar and the column does not, so on
+   * Windows and Linux this overhangs by half a scrollbar at each end. That
+   * overhang is what `overflow-x: clip` on body is for; the element is the
+   * width of the window rather than of the page, and the few pixels past each
+   * edge are cropped. Measuring the scrollbar in CSS to avoid the overhang
+   * outright does not work: `calc(100vw - 100%)` in a custom property is
+   * re-resolved against whoever reads it, and registering it as a `<length>`
+   * rejects the percentage and silently leaves you with the initial value.
+   */
+  margin-inline: calc(50% - 50vw);
+}
+
+/* ------------------------------------------------------- sideways scrolling */
+
+/*
+ * Rows that scroll horizontally, and what to draw for them.
+ *
+ * `overflow-x: auto` is not the same thing on every machine. macOS fades an
+ * overlay bar in over the content and out again; Windows and most Linux desktops
+ * reserve space and leave a 15px classic bar sitting there permanently. So a row
+ * of category icons gets a grey slab ruled underneath it, and the testimonial
+ * marquee -- whose track is always wider than its viewport, by design -- carries
+ * one at all times.
+ *
+ * On those rows the bar is not an affordance anybody needs. Each is a list of
+ * links, so Tab already scrolls the next one into view, and a wheel, a trackpad
+ * and a finger all work with nothing to grab. `.scroll-none` keeps the scrolling
+ * and draws nothing.
+ *
+ * Where the content really is wider than the screen and somebody has to hunt
+ * through it -- the admin's data tables -- a bar still earns its place, so those
+ * get `.scroll-slim`: the same scrolling with a thin themed bar instead of the
+ * operating system's.
+ */
+.scroll-none {
+  scrollbar-width: none; /* Firefox, and Chromium 121+ */
+  -ms-overflow-style: none; /* pre-Chromium Edge */
+}
+
+.scroll-none::-webkit-scrollbar {
+  display: none; /* Safari, and Chromium before 121 */
+}
+
+/*
+ * Both halves of this are load-bearing: the standard properties are what Firefox
+ * reads, and WebKit still only takes the pseudo-elements. The track is left
+ * transparent so the bar reads as part of the panel rather than a gutter beside
+ * it, and the thumb is mixed from --ink, so it follows the shop's palette and
+ * stays visible in either mode without a second colour to maintain.
+ */
+.scroll-slim {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--ink) 25%, transparent) transparent;
+}
+
+.scroll-slim::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.scroll-slim::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scroll-slim::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--ink) 22%, transparent);
+  border-radius: 9999px;
+}
+
+.scroll-slim::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--ink) 40%, transparent);
+}
+
+/*
+ * Rendered product copy.
+ *
+ * Product descriptions are sanitised HTML (lib/rich-text.ts), so the shop has
+ * to style tags it did not write: a WooCommerce description is typically a
+ * heading, a paragraph or two and a benefits table. Everything here is keyed
+ * to the theme's own custom properties, so a description follows a palette
+ * change like the rest of the page instead of staying black on white.
+ *
+ * Scoped to .store-prose rather than applied to bare tags, because the admin
+ * keeps its own neutral styling and shares this class only in the preview.
+ */
+@layer components {
+  .store-prose {
+    color: var(--ink-soft);
+    line-height: 1.7;
+    overflow-wrap: break-word;
+  }
+
+  .store-prose > :first-child {
+    margin-top: 0;
+  }
+
+  .store-prose > :last-child {
+    margin-bottom: 0;
+  }
+
+  .store-prose p {
+    margin: 0 0 1em;
+  }
+
+  .store-prose h2,
+  .store-prose h3,
+  .store-prose h4,
+  .store-prose h5,
+  .store-prose h6 {
+    color: var(--ink);
+    font-family: var(--font-display, inherit);
+    font-weight: 600;
+    line-height: 1.3;
+    margin: 1.6em 0 0.6em;
+  }
+
+  .store-prose h2 {
+    font-size: 1.25rem;
+  }
+
+  .store-prose h3 {
+    font-size: 1.1rem;
+  }
+
+  .store-prose h4,
+  .store-prose h5,
+  .store-prose h6 {
+    font-size: 1rem;
+  }
+
+  .store-prose strong,
+  .store-prose b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .store-prose a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .store-prose a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  .store-prose ul,
+  .store-prose ol {
+    margin: 0 0 1em;
+    padding-inline-start: 1.4em;
+  }
+
+  .store-prose ul {
+    list-style: disc;
+  }
+
+  .store-prose ol {
+    list-style: decimal;
+  }
+
+  .store-prose li {
+    margin: 0.3em 0;
+  }
+
+  .store-prose li::marker {
+    color: var(--accent);
+  }
+
+  .store-prose blockquote {
+    border-inline-start: 3px solid var(--accent);
+    color: var(--ink-soft);
+    margin: 0 0 1em;
+    padding: 0.2em 0 0.2em 1em;
+  }
+
+  .store-prose hr {
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    margin: 1.8em 0;
+  }
+
+  .store-prose code {
+    background: var(--surface);
+    border-radius: 0.25rem;
+    font-size: 0.9em;
+    padding: 0.1em 0.35em;
+  }
+
+  .store-prose pre {
+    background: var(--surface);
+    border-radius: var(--radius-card, 0.5rem);
+    margin: 0 0 1em;
+    overflow-x: auto;
+    padding: 0.9em 1em;
+  }
+
+  .store-prose img {
+    border-radius: var(--radius-card, 0.5rem);
+    height: auto;
+    max-width: 100%;
+  }
+
+  /*
+   * The tables are the reason this file exists. An imported benefits table
+   * has no widths and no classes, so it has to look deliberate on its own --
+   * and it has to survive a phone, which is what the wrapper scroll is for.
+   */
+  .store-prose table {
+    border-collapse: collapse;
+    display: block;
+    margin: 0 0 1.25em;
+    max-width: 100%;
+    overflow-x: auto;
+    text-align: start;
+    width: 100%;
+  }
+
+  .store-prose thead {
+    background: var(--surface);
+  }
+
+  .store-prose th,
+  .store-prose td {
+    border: 1px solid var(--border-subtle);
+    padding: 0.6em 0.85em;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .store-prose th {
+    color: var(--ink);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .store-prose tbody tr:nth-child(even) {
+    background: color-mix(in oklab, var(--surface) 55%, transparent);
+  }
+
+  .store-prose caption {
+    caption-side: bottom;
+    color: var(--ink-faint);
+    font-size: 0.85em;
+    padding-top: 0.5em;
+    text-align: start;
+  }
+}
+
+/*
+ * Chart colours.
+ *
+ * Only the admin uses these. The storefront's configurable accent deliberately
+ * does not reach the admin, so a chart may not theme off --accent: the shop
+ * owner could set one that is unreadable against a chart surface, and the
+ * series colour has to stay distinguishable from the status colours whatever
+ * the shop is wearing.
+ *
+ * Values are the data-viz reference palette: categorical slot 1 for the single
+ * series, and the reserved status steps for money states. Each status colour
+ * always ships beside a text label, which is what makes it legal for `warning`
+ * to sit under 3:1 on a light surface.
+ */
+.viz {
+  --viz-series: #2a78d6;
+  --viz-good: #0ca30c;
+  --viz-warning: #fab219;
+  --viz-critical: #d03b3b;
+  --viz-muted: #a1a1aa;
+  --viz-grid: #e4e4e7;
+}
+
+@media (prefers-color-scheme: dark) {
+  .viz {
+    --viz-series: #3987e5;
+    --viz-muted: #52525b;
+    --viz-grid: #27272a;
+  }
+}

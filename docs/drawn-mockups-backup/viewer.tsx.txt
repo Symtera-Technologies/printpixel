@@ -1,0 +1,447 @@
+"use client";
+
+import {
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+import {
+  MockupView,
+  type MockupGuide,
+  type MockupPrint,
+} from "@/components/store/mockup-view";
+import { BOTTLE_WALL, MUG_WALL } from "@/components/store/mockups/drawings";
+import { CYAN, PAPER, toneOf, type Tone } from "@/components/store/mockups/tone";
+import { getMockup, type Rect } from "@/lib/mockups";
+import { stripOffset } from "./logic";
+
+/**
+ * The product, in the hand.
+ *
+ * CSS 3D only. A flat product is its two drawings back to back with a ply
+ * between them, and flips; a mug or a bottle is a real cylinder of strips
+ * with the artwork cut across them, and turns all the way round. Dragging
+ * turns it, the pointer makes it lean, and every one of those is also a
+ * button underneath.
+ *
+ * Angles are written straight to CSS variables on the stage rather than kept
+ * in React state: a drag is sixty writes a second, and none of them changes
+ * what is rendered.
+ *
+ * Rendered on the server like any client component, so with scripting off
+ * this is the front of the product, standing still.
+ */
+
+/** Canvas units to em. The scene's font-size is 1% of the stage; the canvas is 1000 wide. */
+const U = 0.1;
+/** Flat strips in a cylinder's wall. Ten degrees each: round enough, and cheap. */
+const STRIPS = 36;
+/** How far each strip laps over its neighbours. On a phone 0.3em is under a pixel, and the seams show. */
+const LAP = "max(0.3em, 2px)";
+
+const TURN =
+  "absolute inset-0 transform-3d transition-transform duration-700 ease-[cubic-bezier(.2,.7,.2,1)] group-data-[grab]/stage:transition-none motion-reduce:transition-none";
+const ORIGIN = "absolute left-1/2 top-1/2 block size-0 transform-3d";
+const CONTROL = "btn btn--ghost btn--sm";
+
+type Wrap = Rect & { src?: string };
+
+export function Viewer({
+  mockup,
+  side,
+  onSide,
+  color,
+  prints,
+  guides,
+  label,
+}: {
+  mockup: string;
+  /** The side the form is working on; the face turned to the shopper. */
+  side: string;
+  onSide: (side: string) => void;
+  color: string | null;
+  prints: MockupPrint[];
+  guides: MockupGuide[];
+  /** "Custom T-shirt, Navy": the drawing's accessible name. */
+  label: string;
+}) {
+  const sides = getMockup(mockup)?.sides ?? [];
+  const round = mockup === "mug" || mockup === "bottle";
+  const flips = !round && sides.length === 2;
+  const backKey = flips ? sides[1].key : null;
+
+  const stage = useRef<HTMLDivElement>(null);
+  const yaw = useRef(0);
+  const grab = useRef<{ x: number; yaw: number } | null>(null);
+
+  const turnTo = (degrees: number) => {
+    yaw.current = degrees;
+    stage.current?.style.setProperty("--yaw", `${degrees}deg`);
+  };
+
+  // The side chosen in the form is the face shown. Whole turns already made
+  // by dragging are kept, so it goes the short way round rather than unwinding.
+  useEffect(() => {
+    if (backKey === null) return;
+    const want = side === backKey ? 180 : 0;
+    turnTo(want + Math.round((yaw.current - want) / 360) * 360);
+  }, [side, backKey]);
+
+  // New artwork on a cylinder: bring the print round to the front.
+  const printed = prints.length;
+  useEffect(() => {
+    if (round && printed > 0) turnTo(Math.round(yaw.current / 360) * 360);
+  }, [round, printed]);
+
+  function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.dataset.grab = "";
+    grab.current = { x: event.clientX, yaw: yaw.current };
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    const el = event.currentTarget;
+    if (grab.current) {
+      const next = grab.current.yaw + (event.clientX - grab.current.x) * 0.5;
+      // A one-sided product has nothing behind it to turn to.
+      turnTo(round || flips ? next : Math.max(-50, Math.min(next, 50)));
+      return;
+    }
+    // Leaning is decoration, so it is the part reduced motion switches off.
+    if (
+      event.pointerType !== "mouse" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    el.style.setProperty("--lean-y", `${((event.clientX - box.left) / box.width - 0.5) * 18}deg`);
+    el.style.setProperty("--lean-x", `${(0.5 - (event.clientY - box.top) / box.height) * 12}deg`);
+  }
+
+  function onPointerUp(event: PointerEvent<HTMLDivElement>) {
+    if (!grab.current) return;
+    grab.current = null;
+    delete event.currentTarget.dataset.grab;
+    if (round) return;
+    if (!flips) return turnTo(0);
+    // Let go mid-turn and it settles on whichever face is nearer.
+    const halves = Math.round(yaw.current / 180);
+    turnTo(halves * 180);
+    onSide(sides[Math.abs(halves) % 2].key);
+  }
+
+  function onPointerLeave(event: PointerEvent<HTMLDivElement>) {
+    event.currentTarget.style.setProperty("--lean-x", "0deg");
+    event.currentTarget.style.setProperty("--lean-y", "0deg");
+  }
+
+  const tone = toneOf(color);
+  const wraps: Wrap[] = [
+    ...prints.filter((print) => print.side === side),
+    ...guides.filter((guide) => guide.side === side),
+  ];
+  const shownLabel = sides.find((s) => s.key === side)?.label;
+
+  return (
+    <div>
+      <div className="crop m-4 text-ink">
+        <div
+          ref={stage}
+          className="group/stage relative mx-auto aspect-square w-full max-w-[36svh] cursor-grab touch-pan-y select-none [container-type:inline-size] data-[grab]:cursor-grabbing lg:max-w-[calc(100svh-21rem)]"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onPointerLeave={onPointerLeave}
+        >
+          <div className="absolute inset-0 text-[length:1cqw]" style={{ perspective: "160em" }}>
+            <div
+              className="absolute inset-0 transform-3d transition-transform duration-300 ease-out motion-reduce:transition-none"
+              style={{
+                transform: `${mockup === "mug" ? "scale(1.25) " : ""}${round ? "rotateX(-14deg) " : ""}rotateX(var(--lean-x, 0deg)) rotateY(var(--lean-y, 0deg))`,
+              }}
+            >
+              {round ? (
+                <div role="img" aria-label={label} className="absolute inset-0 transform-3d">
+                  {mockup === "mug" ? (
+                    <Mug tone={tone} wraps={wraps} />
+                  ) : (
+                    <Bottle tone={tone} wraps={wraps} />
+                  )}
+                </div>
+              ) : (
+                <div className={TURN} style={{ transform: "rotateY(var(--yaw, 0deg))" }}>
+                  {/* The ply between the two faces: the edge seen mid-turn. */}
+                  <div className="absolute inset-0 brightness-50">
+                    <MockupView mockup={mockup} side={sides[0]?.key} color={color} className="size-full" />
+                  </div>
+                  {sides.slice(0, 2).map((face, index) => (
+                    <div
+                      key={face.key}
+                      className="absolute inset-0 backface-hidden"
+                      style={{ transform: `rotateY(${index * 180}deg) translateZ(1.1em)` }}
+                    >
+                      <MockupView
+                        mockup={mockup}
+                        side={face.key}
+                        color={color}
+                        prints={prints}
+                        guides={guides}
+                        className="size-full"
+                        // Only the face in view is announced.
+                        title={face.key === side || !flips ? `${label}, ${face.label}` : undefined}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Outside the stage: the stage captures the pointer for dragging, and
+          a captured pointer never reaches a button inside it. */}
+      <div className="js-only flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4">
+        {flips ? (
+          <div role="group" aria-label="Side shown" className="flex gap-2">
+            {sides.map((face) => (
+              <button
+                key={face.key}
+                type="button"
+                aria-pressed={face.key === side}
+                onClick={() => onSide(face.key)}
+                className={`${CONTROL} aria-pressed:bg-paper aria-pressed:text-black`}
+              >
+                {face.label}
+              </button>
+            ))}
+          </div>
+        ) : round ? (
+          <div className="flex gap-2">
+            <button type="button" onClick={() => turnTo(yaw.current - 45)} className={CONTROL}>
+              Turn left
+            </button>
+            <button type="button" onClick={() => turnTo(yaw.current + 45)} className={CONTROL}>
+              Turn right
+            </button>
+          </div>
+        ) : (
+          <span />
+        )}
+        <p className="text-sm text-ink-soft">
+          {flips || round ? "Drag to turn it" : shownLabel}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ cylinders */
+
+/** A wall of flat strips round the vertical axis, with prints cut across them. */
+function Wall({
+  box,
+  fill,
+  blend,
+  wraps = [],
+}: {
+  box: Rect;
+  fill: string;
+  blend?: Tone["blend"];
+  wraps?: Wrap[];
+}) {
+  const radius = (box.w / 2) * U;
+  const arc = (2 * Math.PI * radius) / STRIPS;
+  // Wider than the flat it stands on. An exact fit leaves hairlines of the
+  // page between strips, where two antialiased edges meet.
+  const flat = 2 * radius * Math.tan(Math.PI / STRIPS);
+
+  return Array.from({ length: STRIPS }, (_, index) => (
+    <i
+      key={index}
+      className="absolute block overflow-hidden backface-hidden"
+      style={{
+        width: `calc(${flat}em + ${LAP})`,
+        height: `${box.h * U}em`,
+        left: `calc(${-flat / 2}em - ${LAP} / 2)`,
+        top: `${(box.y - 500) * U}em`,
+        background: fill,
+        transform: `rotateY(${(index * 360) / STRIPS}deg) translateZ(${radius}em)`,
+      }}
+    >
+      {wraps.map((wrap, n) => {
+        const left = stripOffset(index, STRIPS, radius, (wrap.x - box.x - box.w / 2) * U, wrap.w * U);
+        if (left === null) return null;
+        return (
+          <b
+            key={n}
+            className="absolute block"
+            style={{
+              left: `calc(${left + (flat - arc) / 2}em + ${LAP} / 2)`,
+              top: `${(wrap.y - box.y) * U}em`,
+              width: `${wrap.w * U}em`,
+              height: `${wrap.h * U}em`,
+              // The whole print, fitted inside its area, in every strip that
+              // shows a part of it: each strip is a window onto the same picture.
+              ...(wrap.src
+                ? {
+                    background: `url("${wrap.src}") center / contain no-repeat`,
+                    mixBlendMode: blend,
+                  }
+                : { border: `0.4em dashed ${CYAN}` }),
+            }}
+          />
+        );
+      })}
+    </i>
+  ));
+}
+
+/**
+ * Light that stays where it is while the wall turns under it: flat bands on a
+ * second, slightly larger half-wall that does not rotate.
+ */
+function Shell({ box, dark }: { box: Rect; dark: boolean }) {
+  const radius = (box.w / 2) * U + 0.3;
+  const flat = 2 * radius * Math.tan(Math.PI / STRIPS);
+
+  return Array.from({ length: STRIPS / 2 }, (_, n) => {
+    const angle = -85 + n * 10;
+    const band = bandAt(angle, dark);
+    return band ? (
+      <i
+        key={n}
+        className="pointer-events-none absolute block"
+        style={{
+          // An exact fit, unlike the wall: these are translucent, so a lap
+          // would show as a darker rib where two of them double up.
+          width: `${flat}em`,
+          height: `${box.h * U}em`,
+          left: `${-flat / 2}em`,
+          top: `${(box.y - 500) * U}em`,
+          background: band,
+          transform: `rotateY(${angle}deg) translateZ(${radius}em)`,
+        }}
+      />
+    ) : null;
+  });
+}
+
+function bandAt(angle: number, dark: boolean): string | null {
+  // Rim light: a black mug on a black page still has two edges.
+  if (dark && Math.abs(angle) > 80) return "rgba(255,255,255,.22)";
+  if (angle > 60) return "rgba(0,0,0,.26)";
+  if (angle > 40) return "rgba(0,0,0,.15)";
+  if (angle > 20) return "rgba(0,0,0,.07)";
+  if (dark && angle > -60 && angle < -40) return "rgba(255,255,255,.16)";
+  if (angle < -70) return "rgba(0,0,0,.08)";
+  return null;
+}
+
+/** A horizontal disc at canvas height `y`: a rim, a shoulder, a lid. */
+function Disc({ y, r, style }: { y: number; r: number; style: CSSProperties }) {
+  return (
+    <i
+      className="absolute block"
+      style={{
+        width: `${2 * r * U}em`,
+        height: `${2 * r * U}em`,
+        left: `${-r * U}em`,
+        top: `${(y - 500 - r) * U}em`,
+        borderRadius: "50%",
+        transform: "rotateX(90deg)",
+        ...style,
+      }}
+    />
+  );
+}
+
+function Turning({ children }: { children: ReactNode }) {
+  return (
+    <div className={TURN} style={{ transform: "rotateY(var(--yaw, 0deg))" }}>
+      <span className={ORIGIN}>{children}</span>
+    </div>
+  );
+}
+
+/** On a dark product the edges that catch light are drawn lighter than it. */
+const lit = (tone: Tone, by: number) =>
+  tone.dark ? `color-mix(in srgb, ${tone.fill} ${100 - by}%, #fff)` : tone.fill;
+
+function Mug({ tone, wraps }: { tone: Tone; wraps: Wrap[] }) {
+  const radius = (MUG_WALL.w / 2) * U;
+  // The handle is a flat D in the plane of the axis, three plies thick, with
+  // a plate across its outer edge for when it points straight at the viewer.
+  const handle: CSSProperties = {
+    width: "16em",
+    height: "30em",
+    left: `${radius - 0.8}em`,
+    top: "-16em",
+    borderStyle: "solid",
+    borderColor: lit(tone, 12),
+    borderWidth: "4.4em 4.4em 4.4em 0",
+    borderRadius: "0 12em 12em 0",
+    filter: "brightness(.88)",
+  };
+
+  return (
+    <>
+      <Turning>
+        <Wall box={MUG_WALL} fill={tone.fill} blend={tone.blend} wraps={wraps} />
+        {[-1.3, 0, 1.3].map((z) => (
+          <i key={z} className="absolute block" style={{ ...handle, transform: `translateZ(${z}em)` }} />
+        ))}
+        <i
+          className="absolute block"
+          style={{
+            width: "2.6em",
+            height: "12em",
+            left: `${radius + 13.9}em`,
+            top: "-7em",
+            background: lit(tone, 12),
+            transform: "rotateY(90deg)",
+          }}
+        />
+      </Turning>
+      <span className={ORIGIN}>
+        <Shell box={MUG_WALL} dark={tone.dark} />
+        <Disc
+          y={MUG_WALL.y}
+          r={MUG_WALL.w / 2}
+          style={{ background: "#0b0b0d", border: `1.5em solid ${lit(tone, 24)}` }}
+        />
+      </span>
+    </>
+  );
+}
+
+const BOTTLE_NECK: Rect = { x: 452, y: 230, w: 96, h: 74 };
+const BOTTLE_CAP: Rect = { x: 436, y: 104, w: 128, h: 132 };
+const STEEL = `color-mix(in srgb, ${PAPER} 80%, #000)`;
+
+function Bottle({ tone, wraps }: { tone: Tone; wraps: Wrap[] }) {
+  return (
+    <>
+      <Turning>
+        <Wall box={BOTTLE_WALL} fill={tone.fill} blend={tone.blend} wraps={wraps} />
+      </Turning>
+      <span className={ORIGIN}>
+        <Shell box={BOTTLE_WALL} dark={tone.dark} />
+        <Disc
+          y={BOTTLE_WALL.y}
+          r={BOTTLE_WALL.w / 2}
+          style={{ background: tone.dark ? lit(tone, 22) : `color-mix(in srgb, ${tone.fill} 84%, #000)` }}
+        />
+        <Wall box={BOTTLE_NECK} fill={`color-mix(in srgb, ${tone.fill} 70%, #000)`} />
+        <Wall box={BOTTLE_CAP} fill={STEEL} />
+        <Shell box={BOTTLE_CAP} dark={false} />
+        <Disc y={BOTTLE_CAP.y} r={BOTTLE_CAP.w / 2} style={{ background: PAPER }} />
+      </span>
+    </>
+  );
+}
