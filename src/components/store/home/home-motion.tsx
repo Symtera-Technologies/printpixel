@@ -59,10 +59,11 @@ export function HomeMotion({ children }: { children: ReactNode }) {
         hero.style.setProperty("--p", state.p.toFixed(4));
         // hold the first and last frame for a moment
         const t = clamp01((state.p - 0.02) / 0.9);
-        if (stills) {
+        // the two stills stand in for the clip: until it has arrived, and
+        // for good on a device that cannot scrub it
+        if (!dur || stills)
           hero.style.setProperty("--end", (t * t * (3 - 2 * t)).toFixed(3));
-          return;
-        }
+        if (stills) return;
         // one seek at a time: asking for a new frame while the decoder is
         // busy is what makes scrubbing stutter
         if (
@@ -87,9 +88,7 @@ export function HomeMotion({ children }: { children: ReactNode }) {
       const showStills = () => {
         if (stills) return;
         stills = true;
-        still.src = pick(still);
-        hero.classList.remove("hero--video");
-        hero.classList.add("hero--stills");
+        hero.classList.replace("hero--video", "hero--stills");
         unload();
         render();
       };
@@ -107,6 +106,12 @@ export function HomeMotion({ children }: { children: ReactNode }) {
         },
       });
 
+      // The clip is the heavy part of the page. On a slow line the hero would
+      // sit still until all of it is here, so the stills answer the scroll
+      // first and the clip takes over when it can.
+      still.src = pick(still);
+      hero.classList.add("hero--stills");
+
       const connection = (
         navigator as Navigator & { connection?: { saveData?: boolean } }
       ).connection;
@@ -121,7 +126,10 @@ export function HomeMotion({ children }: { children: ReactNode }) {
         "seeked",
         () => {
           seeks++;
-          lag += (performance.now() - seekAt - lag) / Math.min(seeks, 8);
+          // capped: one stalled seek (the tab was in the background) is not
+          // a slow device
+          const took = Math.min(performance.now() - seekAt, 500);
+          lag += (took - lag) / Math.min(seeks, 8);
           if (seeks > 10 && lag > 250) showStills();
           else render();
         },
@@ -143,7 +151,7 @@ export function HomeMotion({ children }: { children: ReactNode }) {
       video.addEventListener(
         "loadeddata",
         () => {
-          hero.classList.add("hero--video");
+          hero.classList.replace("hero--stills", "hero--video");
           render();
         },
         { signal, once: true },
