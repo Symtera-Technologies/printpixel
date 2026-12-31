@@ -140,13 +140,17 @@
     margin-inline: auto;
     padding-block: clamp(2.5rem, 5vw, 3.5rem) clamp(4rem, 8vw, 6rem);
   }
-  .store-main:has(> .home) {
+  /* A page left by a link stays in the document, hidden, so a home page
+     that is not showing must not count.
+     shortcut: reads the inline display:none React hides kept pages with;
+     mark the home page from HomeMotion if they are ever hidden another way. */
+  .store-main:has(> .home:not([style*="display: none"])) {
     width: auto;
     margin-inline: 0;
     padding-block: 0;
   }
   /* Already inside the column: a .wrap here must not inset a second time. */
-  .store-main:not(:has(> .home)) .wrap {
+  .store-main:not(:has(> .home:not([style*="display: none"]))) .wrap {
     width: 100%;
   }
 
@@ -729,7 +733,7 @@
     overflow: clip;
   }
   /* The home page ends on the yellow quote sheet, which is its own edge. */
-  .store-main:has(> .home) + .site-footer {
+  .store-main:has(> .home:not([style*="display: none"])) + .site-footer {
     border-top: 0;
   }
   .foot-grid {
